@@ -2,7 +2,7 @@
 
 #include "CullingSession.h"
 #include "DecisionCommand.h"
-#include "FolderDatabase.h"
+#include "DecisionStore.h"
 #include "GroupListModel.h"
 #include "GroupView.h"
 #include "PhotoImageCache.h"
@@ -10,6 +10,7 @@
 
 #include <QComboBox>
 #include <QDateTime>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
@@ -42,8 +43,10 @@ MainWindow::MainWindow(QWidget* parent)
     createMenus();
     connect(&m_analysisWatcher, &QFutureWatcher<FolderAnalysis>::finished, this, &MainWindow::finishAnalysis);
     connect(m_session, &CullingSession::decisionsChanged, this, &MainWindow::updateDecisionSummary);
-    connect(m_session, &CullingSession::saveFailed, this,
-            [this] { statusBar()->showMessage(tr("Could not save decisions in %1").arg(FolderDatabase::fileName), 5000); });
+    connect(m_session, &CullingSession::saveFailed, this, [this] {
+        const QString path = FolderDatabase::filePath(m_analysis.folderPath, DecisionStore::fileName);
+        statusBar()->showMessage(tr("Could not save decisions in %1").arg(QDir::toNativeSeparators(path)), 5000);
+    });
 }
 
 MainWindow::~MainWindow()

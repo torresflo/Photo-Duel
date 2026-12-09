@@ -7,7 +7,7 @@
 #include <QVariant>
 
 AnalysisCache::AnalysisCache(const QString& folderPath)
-    : m_database(folderPath)
+    : m_database(folderPath, fileName)
 {
     m_open = m_database.isOpen() && prepareSchema();
 }

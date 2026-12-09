@@ -11,6 +11,8 @@ class QSqlQuery;
 class AnalysisCache
 {
 public:
+    static constexpr auto fileName = "cache.db";
+
     explicit AnalysisCache(const QString& folderPath);
 
     bool isOpen() const;

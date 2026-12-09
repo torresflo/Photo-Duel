@@ -3,4 +3,4 @@
 *.user
 .vscode/
 .idea/
-.photoduel.db
+.photoduel/

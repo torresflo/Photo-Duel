@@ -2,8 +2,7 @@
 #include "DecisionStore.h"
 
 #include <QDir>
-#include <QSqlDatabase>
-#include <QSqlQuery>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -53,23 +52,25 @@ private slots:
         QCOMPARE(loaded.value("a.jpg"), Decision::Reject);
     }
 
-    void decisionsSurviveAnalysisCacheReset()
+    void survivesDeletedAnalysisCache()
     {
         QTemporaryDir directory;
         DecisionStore(directory.path()).save({{"a.jpg", Decision::Keep}});
-        {
-            QSqlDatabase database = QSqlDatabase::addDatabase("QSQLITE", "outdated");
-            database.setDatabaseName(directory.filePath(FolderDatabase::fileName));
-            QVERIFY(database.open());
-            QVERIFY(QSqlQuery(database).exec("PRAGMA user_version = 0"));
-            database.close();
-        }
-        QSqlDatabase::removeDatabase("outdated");
+        AnalysisCache(directory.path()).store({record(directory.path(), "a.jpg")});
 
-        AnalysisCache cache(directory.path());
-        cache.store({record(directory.path(), "a.jpg")});
-
+        QVERIFY(QFile::remove(FolderDatabase::filePath(directory.path(), AnalysisCache::fileName)));
         QCOMPARE(DecisionStore(directory.path()).load().value("a.jpg"), Decision::Keep);
+    }
+
+    void deletingItsFileErasesAllDecisions()
+    {
+        QTemporaryDir directory;
+        DecisionStore(directory.path()).save({{"a.jpg", Decision::Keep}});
+        AnalysisCache(directory.path()).store({record(directory.path(), "a.jpg")});
+
+        QVERIFY(QFile::remove(FolderDatabase::filePath(directory.path(), DecisionStore::fileName)));
+        QVERIFY(DecisionStore(directory.path()).load().isEmpty());
+        QCOMPARE(AnalysisCache(directory.path()).load(directory.path()).size(), 1);
     }
 };
 

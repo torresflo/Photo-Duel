@@ -3,18 +3,23 @@
 #include <QDir>
 #include <QUuid>
 
-FolderDatabase::FolderDatabase(const QString& folderPath)
+FolderDatabase::FolderDatabase(const QString& folderPath, const QString& fileName)
     : m_connectionName(QUuid::createUuid().toString())
 {
     QSqlDatabase database = QSqlDatabase::addDatabase("QSQLITE", m_connectionName);
-    database.setDatabaseName(QDir(folderPath).filePath(fileName));
-    m_open = database.open();
+    database.setDatabaseName(filePath(folderPath, fileName));
+    m_open = QDir(folderPath).mkpath(directoryName) && database.open();
 }
 
 FolderDatabase::~FolderDatabase()
 {
     connection().close();
     QSqlDatabase::removeDatabase(m_connectionName);
+}
+
+QString FolderDatabase::filePath(const QString& folderPath, const QString& fileName)
+{
+    return QDir(folderPath).filePath(QString("%1/%2").arg(directoryName, fileName));
 }
 
 bool FolderDatabase::isOpen() const

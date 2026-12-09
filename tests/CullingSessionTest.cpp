@@ -1,6 +1,6 @@
 #include "CullingSession.h"
 #include "DecisionCommand.h"
-#include "FolderDatabase.h"
+#include "DecisionStore.h"
 
 #include <QDir>
 #include <QSignalSpy>
@@ -31,7 +31,7 @@ private slots:
     void init()
     {
         QVERIFY(m_directory.isValid());
-        QFile::remove(QDir(m_directory.path()).filePath(FolderDatabase::fileName));
+        QFile::remove(FolderDatabase::filePath(m_directory.path(), DecisionStore::fileName));
         m_photos = photos({"a.jpg", "b.jpg", "c.jpg"});
     }
 

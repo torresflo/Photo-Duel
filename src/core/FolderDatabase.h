@@ -6,13 +6,15 @@
 class FolderDatabase
 {
 public:
-    static constexpr auto fileName = ".photoduel.db";
+    static constexpr auto directoryName = ".photoduel";
 
-    explicit FolderDatabase(const QString& folderPath);
+    FolderDatabase(const QString& folderPath, const QString& fileName);
     ~FolderDatabase();
 
     FolderDatabase(const FolderDatabase&) = delete;
     FolderDatabase& operator=(const FolderDatabase&) = delete;
+
+    static QString filePath(const QString& folderPath, const QString& fileName);
 
     bool isOpen() const;
     QSqlDatabase connection() const;

@@ -9,6 +9,8 @@
 class DecisionStore
 {
 public:
+    static constexpr auto fileName = "decisions.db";
+
     explicit DecisionStore(const QString& folderPath);
 
     bool isOpen() const;
