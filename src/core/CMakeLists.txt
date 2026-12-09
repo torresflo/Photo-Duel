@@ -1,6 +1,8 @@
 add_library(PhotoDuelCore STATIC
     AnalysisCache.cpp
     AnalysisCache.h
+    BestPhotoPicker.cpp
+    BestPhotoPicker.h
     ComparisonGeometry.cpp
     ComparisonGeometry.h
     CullingSession.cpp
@@ -39,6 +41,8 @@ add_library(PhotoDuelCore STATIC
     PhotoMetadataReader.cpp
     PhotoMetadataReader.h
     PhotoRecord.h
+    SharpnessEstimator.cpp
+    SharpnessEstimator.h
     RecycleBin.cpp
     RecycleBin.h
     ThumbnailCache.cpp

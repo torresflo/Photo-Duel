@@ -2,17 +2,20 @@
 #include "GeoDistance.h"
 #include "PerceptualHasher.h"
 #include "PhotoImageLoader.h"
+#include "SharpnessEstimator.h"
 
 #include <QGuiApplication>
 #include <QPainter>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QtConcurrent>
 #include <QMap>
 #include <QTextStream>
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <numeric>
 
 class FolderReport
@@ -280,6 +283,139 @@ private:
     }
 };
 
+struct SharpnessSample
+{
+    qsizetype photoIndex = 0;
+    double sharpestTiles = 0.0;
+    double allTiles = 0.0;
+};
+
+class SharpnessStudy
+{
+public:
+    explicit SharpnessStudy(const FolderAnalysis& analysis)
+        : m_analysis(analysis)
+    {
+    }
+
+    void measureTiming(QTextStream& output) const
+    {
+        QList<qsizetype> grouped;
+        for (const PhotoGroup& group : m_analysis.groups)
+            grouped.append(group.photoIndexes);
+        grouped.resize(std::min<qsizetype>(grouped.size(), 200));
+        QElapsedTimer timer;
+        timer.start();
+        QtConcurrent::blockingMapped(grouped, [this](qsizetype photoIndex) { return sample(photoIndex); });
+        output << "Sharpness of " << grouped.size() << " grouped photos (parallel): " << timer.elapsed() << " ms, "
+               << QString::number(double(timer.elapsed()) / grouped.size(), 'f', 1) << " ms per photo\n";
+    }
+
+    QList<int> mostContrastedGroups(qsizetype count, QTextStream& output) const
+    {
+        QList<qsizetype> similarGroups;
+        for (qsizetype row = 0; row < m_analysis.groups.size(); ++row) {
+            const QList<qsizetype>& indexes = m_analysis.groups[row].photoIndexes;
+            if (indexes.size() <= 6 && maximumHashDistance(indexes) <= 14)
+                similarGroups.append(row);
+        }
+        const QList<double> ratios = QtConcurrent::blockingMapped(similarGroups, [this](qsizetype row) {
+            const QList<qsizetype>& indexes = m_analysis.groups[row].photoIndexes;
+            double minimum = std::numeric_limits<double>::max();
+            double maximum = 0.0;
+            for (const qsizetype photoIndex : indexes) {
+                const double score = sample(photoIndex).sharpestTiles;
+                minimum = std::min(minimum, score);
+                maximum = std::max(maximum, score);
+            }
+            return minimum > 0.0 ? maximum / minimum : 0.0;
+        });
+        QList<qsizetype> order(similarGroups.size());
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(), [&ratios](qsizetype a, qsizetype b) { return ratios[a] > ratios[b]; });
+        output << similarGroups.size() << " groups with near-identical framing; best/worst sharpness ratio:";
+        for (const double limit : {1.05, 1.1, 1.2, 1.5, 2.0}) {
+            const auto above = std::count_if(ratios.cbegin(), ratios.cend(), [limit](double ratio) { return ratio > limit; });
+            output << " >" << limit << ":" << above;
+        }
+        output << "\n";
+        QList<int> rows;
+        for (qsizetype position = 0; position < order.size() && rows.size() < count; position += 2)
+            rows.append(int(similarGroups[order[position]]) + 1);
+        return rows;
+    }
+
+    void writeSheet(const QString& outputPath, const QList<int>& groupRows, QTextStream& output) const
+    {
+        const QSize cellSize(400, 300);
+        const int maximumColumns = 6;
+        QImage sheet(maximumColumns * cellSize.width(), groupRows.size() * cellSize.height(), QImage::Format_RGB32);
+        sheet.fill(Qt::black);
+        QPainter painter(&sheet);
+        painter.setFont(QFont("Arial", 13, QFont::Bold));
+        for (qsizetype row = 0; row < groupRows.size(); ++row) {
+            const PhotoGroup& group = m_analysis.groups[groupRows[row] - 1];
+            const QList<qsizetype> shown = group.photoIndexes.mid(0, maximumColumns);
+            const QList<SharpnessSample> samples = QtConcurrent::blockingMapped(
+                shown, [this](qsizetype photoIndex) { return sample(photoIndex); });
+            const SharpnessSample bestTiles = *std::max_element(samples.cbegin(), samples.cend(), [](auto& a, auto& b) { return a.sharpestTiles < b.sharpestTiles; });
+            const SharpnessSample bestAll = *std::max_element(samples.cbegin(), samples.cend(), [](auto& a, auto& b) { return a.allTiles < b.allTiles; });
+            output << "#" << groupRows[row] << ":";
+            for (qsizetype column = 0; column < samples.size(); ++column) {
+                const SharpnessSample& current = samples[column];
+                const QPoint origin(column * cellSize.width(), row * cellSize.height());
+                painter.drawImage(origin, centerCrop(current.photoIndex, cellSize));
+                const QString label = QString("%1%2 top %3 / all %4%5")
+                                          .arg(column + 1)
+                                          .arg(current.photoIndex == bestTiles.photoIndex ? " *" : "")
+                                          .arg(current.sharpestTiles, 0, 'f', 0)
+                                          .arg(current.allTiles, 0, 'f', 0)
+                                          .arg(current.photoIndex == bestAll.photoIndex ? " +" : "");
+                painter.fillRect(QRect(origin, QSize(cellSize.width(), 24)), QColor(0, 0, 0, 170));
+                painter.setPen(current.photoIndex == bestTiles.photoIndex ? Qt::yellow : Qt::white);
+                painter.drawText(QRect(origin + QPoint(6, 0), QSize(cellSize.width(), 24)), Qt::AlignVCenter, label);
+                output << " " << qRound(current.sharpestTiles) << "/" << qRound(current.allTiles);
+            }
+            output << "\n";
+        }
+        painter.end();
+        sheet.save(outputPath);
+    }
+
+private:
+    const FolderAnalysis& m_analysis;
+
+    SharpnessSample sample(qsizetype photoIndex) const
+    {
+        const int side = SharpnessEstimator::analyzedLongSide;
+        const QImage image = PhotoImageLoader().decodeScaled(m_analysis.photos[photoIndex].file.path, QSize(side, side));
+        const QList<double> variances = SharpnessEstimator().tileVariances(image);
+        const double mean = variances.isEmpty() ? 0.0 : std::accumulate(variances.cbegin(), variances.cend(), 0.0) / variances.size();
+        return SharpnessSample{photoIndex, SharpnessEstimator().score(image), mean};
+    }
+
+    int maximumHashDistance(const QList<qsizetype>& indexes) const
+    {
+        int maximum = 0;
+        for (const qsizetype first : indexes) {
+            for (const qsizetype second : indexes) {
+                const auto& firstHash = m_analysis.photos[first].perceptualHash;
+                const auto& secondHash = m_analysis.photos[second].perceptualHash;
+                if (firstHash && secondHash)
+                    maximum = std::max(maximum, PerceptualHasher::distance(*firstHash, *secondHash));
+            }
+        }
+        return maximum;
+    }
+
+    QImage centerCrop(qsizetype photoIndex, const QSize& size) const
+    {
+        const QImage screen = PhotoImageLoader().decodeScaled(m_analysis.photos[photoIndex].file.path, QSize(2048, 2048));
+        const QRect crop(QPoint((screen.width() - size.width()) / 2, (screen.height() - size.height()) / 2), size);
+        return screen.copy(crop);
+    }
+};
+
 int main(int argc, char* argv[])
 {
     QGuiApplication application(argc, argv);
@@ -293,7 +429,10 @@ int main(int argc, char* argv[])
                                              "6,10,14,18,22,26,30,34");
     const QCommandLineOption gapOption("gap", "Time gap range of studied pairs, in milliseconds.", "minimum,maximum",
                                        "0,3000");
-    parser.addOptions({sheetOption, distancesOption, gapOption});
+    const QCommandLineOption sharpnessOption("sharpness-sheet", "Write a sharpness contact sheet of groups to <file>.", "file");
+    const QCommandLineOption sharpnessGroupsOption("sharpness-groups", "Group numbers shown in the sharpness sheet.", "list",
+                                                   "11,40,62,120,200,300,450,600");
+    parser.addOptions({sheetOption, distancesOption, gapOption, sharpnessOption, sharpnessGroupsOption});
     parser.process(application);
     if (parser.positionalArguments().isEmpty())
         parser.showHelp(1);
@@ -314,6 +453,18 @@ int main(int argc, char* argv[])
            << " ms\n";
     output << "Analysis (list + metadata + duplicates + hashes + grouping): " << timer.elapsed() << " ms\n";
     FolderReport(analysis).print(output);
+    if (parser.isSet(sharpnessOption)) {
+        const SharpnessStudy sharpness(analysis);
+        sharpness.measureTiming(output);
+        QList<int> groupRows;
+        if (parser.value(sharpnessGroupsOption) == "auto")
+            groupRows = sharpness.mostContrastedGroups(8, output);
+        for (const QString& row : parser.value(sharpnessGroupsOption).split(','))
+            if (row != "auto")
+                groupRows.append(row.toInt());
+        sharpness.writeSheet(parser.value(sharpnessOption), groupRows, output);
+        return 0;
+    }
 
     const QStringList gapRange = parser.value(gapOption).split(',');
     const qint64 maximumGap = gapRange.value(1).toLongLong();

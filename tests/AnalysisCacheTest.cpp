@@ -31,6 +31,7 @@ private:
         metadata.focalLengthMillimeters = 6.81;
         metadata.embeddedThumbnail = ByteRange{1200, 29000};
         record.perceptualHash = 0xF00DCAFEDEADBEEFULL;
+        record.sharpness = 1234.5;
         return record;
     }
 
@@ -75,6 +76,7 @@ private slots:
         QCOMPARE(record.metadata.embeddedThumbnail->offset, 1200);
         QCOMPARE(record.metadata.embeddedThumbnail->length, 29000);
         QCOMPARE(record.perceptualHash, original.perceptualHash);
+        QCOMPARE(record.sharpness, original.sharpness);
     }
 
     void keepsMissingValuesMissing()

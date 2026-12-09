@@ -6,6 +6,7 @@
 #include "PerceptualHasher.h"
 #include "PhotoMetadataReader.h"
 #include "PhotoImageLoader.h"
+#include "SharpnessEstimator.h"
 
 #include <QFileInfo>
 #include <QtConcurrent>
@@ -28,11 +29,13 @@ FolderAnalysis FolderAnalyzer::analyze(const QString& folderPath, const Analysis
 
     const QList<QList<qsizetype>> exactDuplicates = ExactDuplicateFinder().find(analysis.photos);
     const QList<PhotoGroup> candidates = PhotoGrouper(m_parameters).group(analysis.photos, exactDuplicates);
-    const bool wasCacheCurrent = isCacheCurrent(analysis.photos, cached);
     analysis.groups = refineGroups(analysis.photos, candidates, exactDuplicates, callbacks);
+    storeIfChanged(cache, analysis.photos, cached);
+    if (isStopRequested(callbacks))
+        return analysis;
 
-    if (!wasCacheCurrent || !isCacheCurrent(analysis.photos, cached))
-        cache.store(analysis.photos);
+    scoreSharpness(analysis.photos, analysis.groups, callbacks);
+    storeIfChanged(cache, analysis.photos, cached);
     return analysis;
 }
 
@@ -42,7 +45,7 @@ QList<PhotoRecord> FolderAnalyzer::readPhotos(const QList<PhotoFile>& files,
     return QtConcurrent::blockingMapped(files, [this, &cached](const PhotoFile& file) {
         if (auto unchanged = findUnchanged(file, cached))
             return *unchanged;
-        return PhotoRecord{file, PhotoMetadataReader().read(file.path), std::nullopt};
+        return PhotoRecord{file, PhotoMetadataReader().read(file.path), std::nullopt, std::nullopt};
     });
 }
 
@@ -70,7 +73,7 @@ QList<PhotoGroup> FolderAnalyzer::refineGroups(QList<PhotoRecord>& photos, const
     QList<PhotoGroup> groups;
     qsizetype processedPhotos = 0;
     qsizetype batchStart = 0;
-    while (batchStart < candidates.size()) {
+    while (batchStart < candidates.size() && !isStopRequested(callbacks)) {
         qsizetype batchEnd = batchStart;
         QList<qsizetype> batchIndexes;
         while (batchEnd < candidates.size() && batchIndexes.size() < photosPerBatch)
@@ -85,7 +88,7 @@ QList<PhotoGroup> FolderAnalyzer::refineGroups(QList<PhotoRecord>& photos, const
         if (callbacks.groupsFound && !batchGroups.isEmpty())
             callbacks.groupsFound(batchGroups);
         if (callbacks.progressChanged)
-            callbacks.progressChanged(processedPhotos, totalPhotos);
+            callbacks.progressChanged(AnalysisStep::Grouping, processedPhotos, totalPhotos);
         batchStart = batchEnd;
     }
     return groups;
@@ -112,6 +115,62 @@ std::optional<quint64> FolderAnalyzer::computeHash(const PhotoRecord& photo) con
     return PerceptualHasher().hash(image);
 }
 
+void FolderAnalyzer::scoreSharpness(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
+                                    const AnalysisCallbacks& callbacks) const
+{
+    QList<qsizetype> groupedPhotos;
+    for (const PhotoGroup& group : groups)
+        groupedPhotos.append(group.photoIndexes);
+    for (qsizetype start = 0; start < groupedPhotos.size() && !isStopRequested(callbacks); start += photosPerBatch) {
+        const QHash<qsizetype, double> scores = computeMissingSharpness(photos, groupedPhotos.mid(start, photosPerBatch));
+        if (callbacks.sharpnessScored && !scores.isEmpty())
+            callbacks.sharpnessScored(scores);
+        if (callbacks.progressChanged)
+            callbacks.progressChanged(AnalysisStep::ScoringSharpness,
+                                      std::min(start + photosPerBatch, groupedPhotos.size()), groupedPhotos.size());
+    }
+}
+
+QHash<qsizetype, double> FolderAnalyzer::computeMissingSharpness(QList<PhotoRecord>& photos,
+                                                                 const QList<qsizetype>& photoIndexes) const
+{
+    QList<qsizetype> missing;
+    for (const qsizetype index : photoIndexes) {
+        if (!photos[index].sharpness)
+            missing.append(index);
+    }
+    const QList<std::optional<double>> scores = QtConcurrent::blockingMapped(
+        missing, [this, &photos](qsizetype index) { return computeSharpness(photos[index]); });
+    QHash<qsizetype, double> computed;
+    for (qsizetype position = 0; position < missing.size(); ++position) {
+        photos[missing[position]].sharpness = scores[position];
+        if (scores[position])
+            computed.insert(missing[position], *scores[position]);
+    }
+    return computed;
+}
+
+std::optional<double> FolderAnalyzer::computeSharpness(const PhotoRecord& photo) const
+{
+    const int side = SharpnessEstimator::analyzedLongSide;
+    const QImage image = PhotoImageLoader().decodeScaled(photo.file.path, QSize(side, side));
+    if (image.isNull())
+        return std::nullopt;
+    return SharpnessEstimator().score(image);
+}
+
+bool FolderAnalyzer::isStopRequested(const AnalysisCallbacks& callbacks) const
+{
+    return callbacks.isStopRequested && callbacks.isStopRequested();
+}
+
+void FolderAnalyzer::storeIfChanged(AnalysisCache& cache, const QList<PhotoRecord>& photos,
+                                    const QHash<QString, PhotoRecord>& cached) const
+{
+    if (!isCacheCurrent(photos, cached))
+        cache.store(photos);
+}
+
 bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHash<QString, PhotoRecord>& cached) const
 {
     if (photos.size() != cached.size())
@@ -120,7 +179,7 @@ bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHas
         const auto entry = cached.constFind(QFileInfo(photo.file.path).fileName());
         if (entry == cached.cend() || entry->file.size != photo.file.size
             || entry->file.lastModified.toMSecsSinceEpoch() != photo.file.lastModified.toMSecsSinceEpoch()
-            || entry->perceptualHash != photo.perceptualHash)
+            || entry->perceptualHash != photo.perceptualHash || entry->sharpness != photo.sharpness)
             return false;
     }
     return true;

@@ -1,5 +1,6 @@
 #include "GroupView.h"
 
+#include "BestPhotoPicker.h"
 #include "CullingSession.h"
 
 #include <QFileInfo>
@@ -351,9 +352,10 @@ void GroupView::paintCaption(QPainter& painter, const Tile& tile, Decision decis
     const double offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
     const QString number = tile.position < 9 ? QString("%1  ").arg(tile.position + 1) : QString();
     const QString symbol = decision == Decision::Keep ? "✔ " : decision == Decision::Reject ? "✖ " : "";
-    const QString fullText = QString("%1%2%3  +%4 s")
-                                 .arg(symbol, number, QFileInfo(photo.file.path).fileName())
-                                 .arg(offsetSeconds, 0, 'f', 2);
+    const QString fullText = QString("%1%2%3%4  +%5 s%6")
+                                 .arg(symbol, number, suggestionMark(tile.photoIndex), QFileInfo(photo.file.path).fileName())
+                                 .arg(offsetSeconds, 0, 'f', 2)
+                                 .arg(describeSharpness(tile.photoIndex));
 
     const QFontMetrics metrics(painter.font());
     const int padding = 8;
@@ -372,6 +374,17 @@ void GroupView::paintCaption(QPainter& painter, const Tile& tile, Decision decis
     painter.setPen(Qt::white);
     painter.drawText(captionRect, Qt::AlignCenter, text);
     painter.restore();
+}
+
+QString GroupView::suggestionMark(qsizetype photoIndex) const
+{
+    return BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes) == photoIndex ? "★ " : "";
+}
+
+QString GroupView::describeSharpness(qsizetype photoIndex) const
+{
+    const std::optional<double> relative = BestPhotoPicker::relativeSharpness(*m_photos, m_photoIndexes, photoIndex);
+    return relative ? QString("  %1%").arg(qRound(*relative * 100)) : QString();
 }
 
 QImage GroupView::fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size)

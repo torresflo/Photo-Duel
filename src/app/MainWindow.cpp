@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "BestPhotoPicker.h"
 #include "CullingSession.h"
 #include "DecisionCommand.h"
 #include "DecisionStore.h"
@@ -56,13 +57,13 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
-    m_analysisWatcher.waitForFinished();
+    stopAnalysis();
 }
 
 void MainWindow::openFolder(const QString& folderPath)
 {
-    if (m_analysisWatcher.isRunning())
-        return;
+    stopAnalysis();
+    m_stopRequested = false;
     QSettings().setValue("lastFolder", folderPath);
     setWindowTitle(QString("Photo-Duel — %1").arg(folderPath));
     m_statusLabel->setText(tr("Reading %1…").arg(folderPath));
@@ -169,6 +170,8 @@ void MainWindow::createDecideMenu()
         addShortcutAction(keepOnlyMenu, tr("Photo %1").arg(position + 1), {key, Qt::KeypadModifier | key},
                           [this, position] { keepOnlyPhoto(position); });
     }
+    addShortcutAction(decideMenu, tr("Keep Suggested ★, Reject Others, Next Group"), {Qt::Key_Return, Qt::Key_Enter},
+                      [this] { keepSuggestedPhoto(); });
     addShortcutAction(decideMenu, tr("Keep Undecided, Next Group"), {Qt::SHIFT | Qt::Key_K},
                       [this] { decideUndecidedPhotos(Decision::Keep); });
     addShortcutAction(decideMenu, tr("Reject Undecided, Next Group"), {Qt::SHIFT | Qt::Key_X},
@@ -211,6 +214,13 @@ void MainWindow::addShortcutAction(QMenu* menu, const QString& text, const QList
     connect(action, &QAction::triggered, this, handler);
 }
 
+void MainWindow::stopAnalysis()
+{
+    // The analyzer checks the request between two batches, so this waits a fraction of a second at most.
+    m_stopRequested = true;
+    m_analysisWatcher.waitForFinished();
+}
+
 void MainWindow::chooseFolder()
 {
     const QString lastFolder = QSettings().value("lastFolder").toString();
@@ -229,11 +239,15 @@ AnalysisCallbacks MainWindow::createAnalysisCallbacks()
     callbacks.groupsFound = [this](const QList<PhotoGroup>& groups) {
         QMetaObject::invokeMethod(this, [this, groups] { appendGroups(groups); }, Qt::QueuedConnection);
     };
-    callbacks.progressChanged = [this](qsizetype processedPhotos, qsizetype totalPhotos) {
+    callbacks.sharpnessScored = [this](const QHash<qsizetype, double>& sharpnessByPhoto) {
+        QMetaObject::invokeMethod(this, [this, sharpnessByPhoto] { applySharpness(sharpnessByPhoto); }, Qt::QueuedConnection);
+    };
+    callbacks.progressChanged = [this](AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos) {
         QMetaObject::invokeMethod(
-            this, [this, processedPhotos, totalPhotos] { showProgress(processedPhotos, totalPhotos); },
+            this, [this, step, processedPhotos, totalPhotos] { showProgress(step, processedPhotos, totalPhotos); },
             Qt::QueuedConnection);
     };
+    callbacks.isStopRequested = [this] { return m_stopRequested.load(); };
     return callbacks;
 }
 
@@ -262,15 +276,27 @@ void MainWindow::appendGroups(const QList<PhotoGroup>& groups)
     updateDecisionSummary();
 }
 
-void MainWindow::showProgress(qsizetype processedPhotos, qsizetype totalPhotos)
+void MainWindow::applySharpness(const QHash<qsizetype, double>& sharpnessByPhoto)
 {
+    for (auto entry = sharpnessByPhoto.cbegin(); entry != sharpnessByPhoto.cend(); ++entry)
+        m_analysis.photos[entry.key()].sharpness = entry.value();
+    m_groupView->update();
+}
+
+void MainWindow::showProgress(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos)
+{
+    const QString stepText = step == AnalysisStep::Grouping ? tr("comparing…") : tr("scoring sharpness…");
+    m_statusLabel->setText(tr("%1 photos · %2").arg(m_analysis.photos.size()).arg(stepText));
     m_progressBar->setRange(0, static_cast<int>(totalPhotos));
     m_progressBar->setValue(static_cast<int>(processedPhotos));
 }
 
 void MainWindow::finishAnalysis()
 {
+    if (m_analysisWatcher.isRunning())
+        return;
     m_analysis = m_analysisWatcher.result();
+    m_groupView->update();
     m_progressBar->setVisible(false);
 
     qsizetype groupedPhotos = 0;
@@ -398,6 +424,16 @@ void MainWindow::keepOnlyPhoto(qsizetype position)
         decisions.insert(photoIndexes[other], other == position ? Decision::Keep : Decision::Reject);
     applyDecisions(decisions, tr("Keep Only Photo %1").arg(position + 1));
     advanceToNextGroup();
+}
+
+void MainWindow::keepSuggestedPhoto()
+{
+    const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(m_analysis.photos, m_groupView->photoIndexes());
+    if (!best) {
+        statusBar()->showMessage(tr("No suggestion yet: sharpness is still being scored"), 4000);
+        return;
+    }
+    keepOnlyPhoto(m_groupView->photoIndexes().indexOf(*best));
 }
 
 void MainWindow::decideUndecidedPhotos(Decision decision)

@@ -91,6 +91,8 @@ private:
     void paintDecision(QPainter& painter, const Tile& tile, Decision decision) const;
     void paintFrame(QPainter& painter, const Tile& tile, const QColor& color, double inset) const;
     void paintCaption(QPainter& painter, const Tile& tile, Decision decision) const;
+    QString suggestionMark(qsizetype photoIndex) const;
+    QString describeSharpness(qsizetype photoIndex) const;
     static QColor decisionColor(Decision decision);
     QImage fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size);
 };

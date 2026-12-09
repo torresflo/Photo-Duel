@@ -111,10 +111,14 @@ private slots:
         qsizetype groupsFound = 0;
         qsizetype lastProcessed = 0;
         qsizetype lastTotal = 0;
+        AnalysisStep lastStep = AnalysisStep::Grouping;
+        QHash<qsizetype, double> scored;
         AnalysisCallbacks callbacks;
         callbacks.photosRead = [&](const QList<PhotoRecord>& photos) { photosRead = photos.size(); };
         callbacks.groupsFound = [&](const QList<PhotoGroup>& groups) { groupsFound += groups.size(); };
-        callbacks.progressChanged = [&](qsizetype processed, qsizetype total) {
+        callbacks.sharpnessScored = [&](const QHash<qsizetype, double>& scores) { scored.insert(scores); };
+        callbacks.progressChanged = [&](AnalysisStep step, qsizetype processed, qsizetype total) {
+            lastStep = step;
             lastProcessed = processed;
             lastTotal = total;
         };
@@ -124,8 +128,40 @@ private slots:
         QCOMPARE(photosRead, 4);
         QCOMPARE(groupsFound, analysis.groups.size());
         QCOMPARE(groupsFound, 2);
+        QCOMPARE(lastStep, AnalysisStep::ScoringSharpness);
         QCOMPARE(lastProcessed, 4);
         QCOMPARE(lastTotal, 4);
+        QCOMPARE(scored.size(), 4);
+    }
+
+    void scoresSharpnessOfGroupedPhotosOnly()
+    {
+        QTemporaryDir directory;
+        writeJpeg(directory, "a.jpg", "2026:09:18 12:00:00", 11);
+        writeJpeg(directory, "b.jpg", "2026:09:18 12:00:01", 11, 20);
+        writeJpeg(directory, "alone.jpg", "2026:09:18 18:00:00", 12);
+
+        FolderAnalyzer().analyze(directory.path());
+        const QHash<QString, PhotoRecord> cached = AnalysisCache(directory.path()).load(directory.path());
+
+        QVERIFY(cached["a.jpg"].sharpness.value_or(0.0) > 0.0);
+        QVERIFY(cached["b.jpg"].sharpness.value_or(0.0) > 0.0);
+        QVERIFY(!cached["alone.jpg"].sharpness.has_value());
+    }
+
+    void stopsWhenRequested()
+    {
+        QTemporaryDir directory;
+        writeJpeg(directory, "a.jpg", "2026:09:18 12:00:00", 13);
+        writeJpeg(directory, "b.jpg", "2026:09:18 12:00:01", 13, 20);
+
+        AnalysisCallbacks callbacks;
+        callbacks.isStopRequested = [] { return true; };
+        const FolderAnalysis analysis = FolderAnalyzer().analyze(directory.path(), callbacks);
+
+        QCOMPARE(analysis.photos.size(), 2);
+        QVERIFY(analysis.groups.isEmpty());
+        QVERIFY(!analysis.photos[0].sharpness.has_value());
     }
 
     void storesPerceptualHashesInCache()

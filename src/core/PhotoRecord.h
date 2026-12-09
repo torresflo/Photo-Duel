@@ -10,6 +10,7 @@ struct PhotoRecord
     PhotoFile file;
     PhotoMetadata metadata;
     std::optional<quint64> perceptualHash;
+    std::optional<double> sharpness;
 
     qint64 timestampMilliseconds() const
     {

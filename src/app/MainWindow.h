@@ -7,7 +7,10 @@
 #include "TrashPlan.h"
 
 #include <QFutureWatcher>
+#include <QHash>
 #include <QMainWindow>
+
+#include <atomic>
 
 class CullingSession;
 class GroupListModel;
@@ -48,6 +51,7 @@ private:
     QLabel* m_decisionLabel = nullptr;
     QProgressBar* m_progressBar = nullptr;
     QFutureWatcher<FolderAnalysis> m_analysisWatcher;
+    std::atomic_bool m_stopRequested = false;
     FolderAnalysis m_analysis;
     qint64 m_analysisStartMilliseconds = 0;
 
@@ -63,10 +67,12 @@ private:
                            const std::function<void()>& handler);
 
     void chooseFolder();
+    void stopAnalysis();
     AnalysisCallbacks createAnalysisCallbacks();
     void showPhotos(const QList<PhotoRecord>& photos);
     void appendGroups(const QList<PhotoGroup>& groups);
-    void showProgress(qsizetype processedPhotos, qsizetype totalPhotos);
+    void applySharpness(const QHash<qsizetype, double>& sharpnessByPhoto);
+    void showProgress(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos);
     void finishAnalysis();
 
     PhotoGroup groupAtRow(int row) const;
@@ -84,6 +90,7 @@ private:
     void decideCurrentPhoto(Decision decision);
     void cycleCurrentDecision();
     void keepOnlyPhoto(qsizetype position);
+    void keepSuggestedPhoto();
     void decideUndecidedPhotos(Decision decision);
     void applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text);
     void revealCommand(int commandIndex);

@@ -8,6 +8,8 @@
 
 #include <functional>
 
+class AnalysisCache;
+
 struct FolderAnalysis
 {
     QString folderPath;
@@ -15,11 +17,19 @@ struct FolderAnalysis
     QList<PhotoGroup> groups;
 };
 
+enum class AnalysisStep
+{
+    Grouping,
+    ScoringSharpness,
+};
+
 struct AnalysisCallbacks
 {
     std::function<void(const QList<PhotoRecord>& photos)> photosRead;
     std::function<void(const QList<PhotoGroup>& groups)> groupsFound;
-    std::function<void(qsizetype processedPhotos, qsizetype totalPhotos)> progressChanged;
+    std::function<void(const QHash<qsizetype, double>& sharpnessByPhoto)> sharpnessScored;
+    std::function<void(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos)> progressChanged;
+    std::function<bool()> isStopRequested;
 };
 
 class FolderAnalyzer
@@ -41,5 +51,12 @@ private:
                                    const AnalysisCallbacks& callbacks) const;
     void computeMissingHashes(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;
     std::optional<quint64> computeHash(const PhotoRecord& photo) const;
+    void scoreSharpness(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
+                        const AnalysisCallbacks& callbacks) const;
+    QHash<qsizetype, double> computeMissingSharpness(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;
+    std::optional<double> computeSharpness(const PhotoRecord& photo) const;
+    bool isStopRequested(const AnalysisCallbacks& callbacks) const;
+    void storeIfChanged(AnalysisCache& cache, const QList<PhotoRecord>& photos,
+                        const QHash<QString, PhotoRecord>& cached) const;
     bool isCacheCurrent(const QList<PhotoRecord>& photos, const QHash<QString, PhotoRecord>& cached) const;
 };

@@ -31,7 +31,7 @@ bool AnalysisCache::prepareSchema()
                       "capture_ms INTEGER, capture_offset_seconds INTEGER, latitude REAL, longitude REAL,"
                       "camera_make TEXT, camera_model TEXT, orientation INTEGER, width INTEGER, height INTEGER,"
                       "exposure_time REAL, aperture REAL, iso INTEGER, focal_length REAL,"
-                      "thumbnail_offset INTEGER, thumbnail_length INTEGER, perceptual_hash INTEGER)")
+                      "thumbnail_offset INTEGER, thumbnail_length INTEGER, perceptual_hash INTEGER, sharpness REAL)")
         && query.exec(QString("PRAGMA user_version = %1").arg(schemaVersion));
 }
 
@@ -62,7 +62,7 @@ void AnalysisCache::store(const QList<PhotoRecord>& photos)
     query.prepare("INSERT INTO photos VALUES (:file_name, :file_size, :modified_ms, :capture_ms,"
                   ":capture_offset_seconds, :latitude, :longitude, :camera_make, :camera_model, :orientation,"
                   ":width, :height, :exposure_time, :aperture, :iso, :focal_length, :thumbnail_offset,"
-                  ":thumbnail_length, :perceptual_hash)");
+                  ":thumbnail_length, :perceptual_hash, :sharpness)");
     for (const PhotoRecord& photo : photos) {
         bindRecord(query, photo);
         query.exec();
@@ -102,6 +102,8 @@ PhotoRecord AnalysisCache::readRecord(const QSqlQuery& query, const QString& fol
                                                query.value("thumbnail_length").toLongLong()};
     if (!query.isNull("perceptual_hash"))
         record.perceptualHash = static_cast<quint64>(query.value("perceptual_hash").toLongLong());
+    if (!query.isNull("sharpness"))
+        record.sharpness = query.value("sharpness").toDouble();
     return record;
 }
 
@@ -130,4 +132,5 @@ void AnalysisCache::bindRecord(QSqlQuery& query, const PhotoRecord& photo) const
     query.bindValue(":thumbnail_offset", metadata.embeddedThumbnail ? QVariant(metadata.embeddedThumbnail->offset) : QVariant());
     query.bindValue(":thumbnail_length", metadata.embeddedThumbnail ? QVariant(metadata.embeddedThumbnail->length) : QVariant());
     query.bindValue(":perceptual_hash", photo.perceptualHash ? QVariant(static_cast<qint64>(*photo.perceptualHash)) : QVariant());
+    query.bindValue(":sharpness", optionalValue(photo.sharpness));
 }
