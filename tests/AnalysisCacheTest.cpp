@@ -54,7 +54,7 @@ private slots:
             QVERIFY(cache.isOpen());
             cache.store({original, minimalRecord(directory.path())});
         }
-        QVERIFY(QFile::exists(directory.filePath(AnalysisCache::fileName)));
+        QVERIFY(QFile::exists(directory.filePath(FolderDatabase::fileName)));
 
         const QHash<QString, PhotoRecord> loaded = AnalysisCache(directory.path()).load(directory.path());
 
@@ -107,7 +107,7 @@ private slots:
         QTemporaryDir directory;
         {
             QSqlDatabase database = QSqlDatabase::addDatabase("QSQLITE", "outdated");
-            database.setDatabaseName(directory.filePath(AnalysisCache::fileName));
+            database.setDatabaseName(directory.filePath(FolderDatabase::fileName));
             QVERIFY(database.open());
             QSqlQuery query(database);
             QVERIFY(query.exec("CREATE TABLE photos (file_name TEXT)"));

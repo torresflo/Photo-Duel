@@ -4,21 +4,12 @@
 #include <QFileInfo>
 #include <QSqlQuery>
 #include <QTimeZone>
-#include <QUuid>
 #include <QVariant>
 
 AnalysisCache::AnalysisCache(const QString& folderPath)
-    : m_connectionName(QUuid::createUuid().toString())
+    : m_database(folderPath)
 {
-    QSqlDatabase database = QSqlDatabase::addDatabase("QSQLITE", m_connectionName);
-    database.setDatabaseName(QDir(folderPath).filePath(fileName));
-    m_open = database.open() && prepareSchema();
-}
-
-AnalysisCache::~AnalysisCache()
-{
-    database().close();
-    QSqlDatabase::removeDatabase(m_connectionName);
+    m_open = m_database.isOpen() && prepareSchema();
 }
 
 bool AnalysisCache::isOpen() const
@@ -26,14 +17,9 @@ bool AnalysisCache::isOpen() const
     return m_open;
 }
 
-QSqlDatabase AnalysisCache::database() const
-{
-    return QSqlDatabase::database(m_connectionName, false);
-}
-
 bool AnalysisCache::prepareSchema()
 {
-    QSqlQuery query(database());
+    QSqlQuery query(m_database.connection());
     if (!query.exec("PRAGMA user_version") || !query.next())
         return false;
     if (query.value(0).toInt() == schemaVersion)
@@ -54,7 +40,7 @@ QHash<QString, PhotoRecord> AnalysisCache::load(const QString& folderPath) const
     QHash<QString, PhotoRecord> records;
     if (!m_open)
         return records;
-    QSqlQuery query(database());
+    QSqlQuery query(m_database.connection());
     query.setForwardOnly(true);
     if (!query.exec("SELECT * FROM photos"))
         return records;
@@ -69,7 +55,7 @@ void AnalysisCache::store(const QList<PhotoRecord>& photos)
 {
     if (!m_open)
         return;
-    QSqlDatabase connection = database();
+    QSqlDatabase connection = m_database.connection();
     connection.transaction();
     QSqlQuery query(connection);
     query.exec("DELETE FROM photos");

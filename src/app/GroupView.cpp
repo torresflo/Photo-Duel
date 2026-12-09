@@ -1,5 +1,7 @@
 #include "GroupView.h"
 
+#include "CullingSession.h"
+
 #include <QFileInfo>
 #include <QMouseEvent>
 #include <QPainter>
@@ -7,14 +9,16 @@
 
 #include <cmath>
 
-GroupView::GroupView(PhotoImageCache& images, QWidget* parent)
+GroupView::GroupView(PhotoImageCache& images, const CullingSession& session, QWidget* parent)
     : QWidget(parent)
     , m_images(images)
+    , m_session(session)
 {
     setAttribute(Qt::WA_OpaquePaintEvent);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(200, 150);
     connect(&m_images, &PhotoImageCache::imageReady, this, &GroupView::onImageReady);
+    connect(&m_session, &CullingSession::decisionsChanged, this, &GroupView::onDecisionsChanged);
 }
 
 void GroupView::setPhotos(const QList<PhotoRecord>* photos)
@@ -43,6 +47,25 @@ ImageLevel GroupView::levelForGroupSize(qsizetype photoCount) const
         return ImageLevel::Thumbnail;
     const QRectF fitted = ComparisonGeometry::fittedRect(grid.first(), QSizeF(defaultAspectRatio, 1.0));
     return neededLevel(fitted, photoCount);
+}
+
+const QList<qsizetype>& GroupView::photoIndexes() const
+{
+    return m_photoIndexes;
+}
+
+std::optional<qsizetype> GroupView::currentPhotoIndex() const
+{
+    if (m_photoIndexes.isEmpty())
+        return std::nullopt;
+    return m_photoIndexes[m_currentPosition];
+}
+
+void GroupView::selectPhoto(qsizetype photoIndex)
+{
+    const qsizetype position = m_photoIndexes.indexOf(photoIndex);
+    if (position >= 0)
+        setCurrentPosition(position);
 }
 
 void GroupView::selectNextPhoto()
@@ -248,15 +271,53 @@ void GroupView::onImageReady(qsizetype photoIndex)
         update();
 }
 
+void GroupView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
+{
+    for (const qsizetype photoIndex : photoIndexes) {
+        if (m_photoIndexes.contains(photoIndex)) {
+            update();
+            return;
+        }
+    }
+}
+
 void GroupView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount)
 {
+    const Decision decision = m_session.decision(tile.photoIndex);
     paintImage(painter, tile, tileCount);
-    paintCaption(painter, tile);
-    if (tile.position == m_currentPosition && !m_singleMode) {
-        painter.setPen(QPen(palette().highlight().color(), 3));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRect(QRectF(tile.bounds).adjusted(1.5, 1.5, -1.5, -1.5));
+    paintDecision(painter, tile, decision);
+    paintCaption(painter, tile, decision);
+    if (tile.position == m_currentPosition && !m_singleMode)
+        paintFrame(painter, tile, palette().highlight().color(), 1.5);
+}
+
+void GroupView::paintDecision(QPainter& painter, const Tile& tile, Decision decision) const
+{
+    if (decision == Decision::Undecided)
+        return;
+    if (decision == Decision::Reject && !m_singleMode)
+        painter.fillRect(tile.bounds, QColor(0, 0, 0, 140));
+    paintFrame(painter, tile, decisionColor(decision), 4.5);
+}
+
+void GroupView::paintFrame(QPainter& painter, const Tile& tile, const QColor& color, double inset) const
+{
+    painter.setPen(QPen(color, 3));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(QRectF(tile.bounds).adjusted(inset, inset, -inset, -inset));
+}
+
+QColor GroupView::decisionColor(Decision decision)
+{
+    switch (decision) {
+    case Decision::Keep:
+        return QColor(46, 160, 67);
+    case Decision::Reject:
+        return QColor(210, 50, 50);
+    case Decision::Undecided:
+        break;
     }
+    return QColor(0, 0, 0, 160);
 }
 
 void GroupView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount)
@@ -283,13 +344,16 @@ void GroupView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCo
     painter.restore();
 }
 
-void GroupView::paintCaption(QPainter& painter, const Tile& tile) const
+void GroupView::paintCaption(QPainter& painter, const Tile& tile, Decision decision) const
 {
     const PhotoRecord& photo = (*m_photos)[tile.photoIndex];
     const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
     const double offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
     const QString number = tile.position < 9 ? QString("%1  ").arg(tile.position + 1) : QString();
-    const QString fullText = QString("%1%2  +%3 s").arg(number, QFileInfo(photo.file.path).fileName()).arg(offsetSeconds, 0, 'f', 2);
+    const QString symbol = decision == Decision::Keep ? "✔ " : decision == Decision::Reject ? "✖ " : "";
+    const QString fullText = QString("%1%2%3  +%4 s")
+                                 .arg(symbol, number, QFileInfo(photo.file.path).fileName())
+                                 .arg(offsetSeconds, 0, 'f', 2);
 
     const QFontMetrics metrics(painter.font());
     const int padding = 8;
@@ -304,7 +368,7 @@ void GroupView::paintCaption(QPainter& painter, const Tile& tile) const
     painter.save();
     painter.setClipRect(tile.bounds);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillPath(background, QColor(0, 0, 0, 160));
+    painter.fillPath(background, decisionColor(decision));
     painter.setPen(Qt::white);
     painter.drawText(captionRect, Qt::AlignCenter, text);
     painter.restore();

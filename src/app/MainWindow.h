@@ -1,16 +1,21 @@
 #pragma once
 
+#include "Decision.h"
 #include "FolderAnalyzer.h"
+#include "GroupFilterModel.h"
 
 #include <QFutureWatcher>
 #include <QMainWindow>
 
+class CullingSession;
 class GroupListModel;
 class GroupView;
 class PhotoImageCache;
+class QComboBox;
 class QLabel;
 class QListView;
 class QProgressBar;
+class QUndoStack;
 class ThumbnailCache;
 
 class MainWindow : public QMainWindow
@@ -25,33 +30,63 @@ public:
 
 private:
     static constexpr qint64 imageCacheBytes = 2048LL * 1024 * 1024;
+    static constexpr int numberedPhotoCount = 9;
 
     ThumbnailCache* m_coverThumbnails = nullptr;
     PhotoImageCache* m_images = nullptr;
+    CullingSession* m_session = nullptr;
+    QUndoStack* m_undoStack = nullptr;
     GroupListModel* m_groupListModel = nullptr;
+    GroupFilterModel* m_groupFilter = nullptr;
+    QComboBox* m_filterBox = nullptr;
     QListView* m_groupList = nullptr;
     GroupView* m_groupView = nullptr;
     QLabel* m_statusLabel = nullptr;
     QLabel* m_photoLabel = nullptr;
+    QLabel* m_decisionLabel = nullptr;
     QProgressBar* m_progressBar = nullptr;
     QFutureWatcher<FolderAnalysis> m_analysisWatcher;
     FolderAnalysis m_analysis;
     qint64 m_analysisStartMilliseconds = 0;
 
     void createViews();
+    QWidget* createGroupPanel();
+    void createStatusBar();
     void createMenus();
+    void createEditMenu();
+    void createDecideMenu();
+    void createNavigateMenu();
+    void createViewMenu();
     void addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
                            const std::function<void()>& handler);
+
     void chooseFolder();
     AnalysisCallbacks createAnalysisCallbacks();
     void showPhotos(const QList<PhotoRecord>& photos);
     void appendGroups(const QList<PhotoGroup>& groups);
     void showProgress(qsizetype processedPhotos, qsizetype totalPhotos);
     void finishAnalysis();
+
+    PhotoGroup groupAtRow(int row) const;
+    int currentRow() const;
     void selectGroup(int row);
     void moveGroupSelection(int offset);
+    void selectNextGroupToDo();
+    void advanceToNextGroup();
+    int nextGroupToDoRow() const;
     void showGroup(const QModelIndex& current);
     void prefetchNeighborGroups(int row);
+    void setGroupFilter(GroupFilterModel::Filter filter);
+    void selectClosestGroup(int sourceRow);
+
+    void decideCurrentPhoto(Decision decision);
+    void cycleCurrentDecision();
+    void keepOnlyPhoto(qsizetype position);
+    void decideUndecidedPhotos(Decision decision);
+    void applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text);
+    void revealCommand(int commandIndex);
+
     void showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count);
+    void updateDecisionSummary();
     QString describeExposure(const PhotoMetadata& metadata) const;
 };

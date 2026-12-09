@@ -1,14 +1,19 @@
 #include "GroupListModel.h"
 
+#include "CullingSession.h"
 #include "ThumbnailCache.h"
 
+#include <QColor>
+#include <QSet>
 #include <QPixmap>
 
-GroupListModel::GroupListModel(ThumbnailCache& thumbnails, QObject* parent)
+GroupListModel::GroupListModel(ThumbnailCache& thumbnails, const CullingSession& session, QObject* parent)
     : QAbstractListModel(parent)
     , m_thumbnails(thumbnails)
+    , m_session(session)
 {
     connect(&m_thumbnails, &ThumbnailCache::thumbnailReady, this, &GroupListModel::refreshCover);
+    connect(&m_session, &CullingSession::decisionsChanged, this, &GroupListModel::refreshDecisions);
 }
 
 void GroupListModel::setPhotos(const QList<PhotoRecord>* photos)
@@ -16,7 +21,7 @@ void GroupListModel::setPhotos(const QList<PhotoRecord>* photos)
     beginResetModel();
     m_photos = photos;
     m_groups.clear();
-    m_rowByCoverPhoto.clear();
+    m_rowByPhoto.clear();
     endResetModel();
 }
 
@@ -27,7 +32,8 @@ void GroupListModel::appendGroups(const QList<PhotoGroup>& groups)
     const int firstRow = static_cast<int>(m_groups.size());
     beginInsertRows({}, firstRow, firstRow + static_cast<int>(groups.size()) - 1);
     for (const PhotoGroup& group : groups) {
-        m_rowByCoverPhoto.insert(group.photoIndexes.first(), static_cast<int>(m_groups.size()));
+        for (const qsizetype photoIndex : group.photoIndexes)
+            m_rowByPhoto.insert(photoIndex, static_cast<int>(m_groups.size()));
         m_groups.append(group);
     }
     endInsertRows();
@@ -36,6 +42,16 @@ void GroupListModel::appendGroups(const QList<PhotoGroup>& groups)
 PhotoGroup GroupListModel::group(int row) const
 {
     return row >= 0 && row < m_groups.size() ? m_groups[row] : PhotoGroup{};
+}
+
+const QList<PhotoGroup>& GroupListModel::groups() const
+{
+    return m_groups;
+}
+
+int GroupListModel::rowOfPhoto(qsizetype photoIndex) const
+{
+    return m_rowByPhoto.value(photoIndex, -1);
 }
 
 int GroupListModel::rowCount(const QModelIndex& parent) const
@@ -52,6 +68,8 @@ QVariant GroupListModel::data(const QModelIndex& index, int role) const
         return describe(group, index.row());
     if (role == Qt::DecorationRole)
         return coverPixmap(m_thumbnails.thumbnail(group.photoIndexes.first()));
+    if (role == Qt::ForegroundRole && m_session.isDone(group))
+        return QColor(Qt::gray);
     return {};
 }
 
@@ -74,18 +92,39 @@ QString GroupListModel::describe(const PhotoGroup& group, int row) const
     const PhotoRecord& last = (*m_photos)[group.photoIndexes.last()];
     const QDateTime start = first.metadata.captureTime.value_or(first.file.lastModified);
     const double spanSeconds = (last.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
-    return tr("#%1 · %2 photos\n%3 · %4 s")
+    return tr("#%1 · %2 photos%3\n%4 · %5 s")
         .arg(row + 1)
         .arg(group.photoIndexes.size())
-        .arg(start.toString("yyyy-MM-dd HH:mm:ss"))
+        .arg(describeDecisions(group), start.toString("yyyy-MM-dd HH:mm:ss"))
         .arg(spanSeconds, 0, 'f', 1);
+}
+
+QString GroupListModel::describeDecisions(const PhotoGroup& group) const
+{
+    const qsizetype kept = m_session.count(group, Decision::Keep);
+    const qsizetype rejected = m_session.count(group, Decision::Reject);
+    if (kept == 0 && rejected == 0)
+        return {};
+    return QString(" · ✔%1 ✖%2").arg(kept).arg(rejected);
 }
 
 void GroupListModel::refreshCover(qsizetype photoIndex)
 {
-    const auto row = m_rowByCoverPhoto.constFind(photoIndex);
-    if (row == m_rowByCoverPhoto.cend())
+    const int row = rowOfPhoto(photoIndex);
+    if (row < 0)
         return;
-    const QModelIndex changed = index(*row);
+    const QModelIndex changed = index(row);
     emit dataChanged(changed, changed, {Qt::DecorationRole});
+}
+
+void GroupListModel::refreshDecisions(const QList<qsizetype>& photoIndexes)
+{
+    QSet<int> rows;
+    for (const qsizetype photoIndex : photoIndexes)
+        rows.insert(rowOfPhoto(photoIndex));
+    rows.remove(-1);
+    for (const int row : std::as_const(rows)) {
+        const QModelIndex changed = index(row);
+        emit dataChanged(changed, changed, {Qt::DisplayRole, Qt::ForegroundRole});
+    }
 }

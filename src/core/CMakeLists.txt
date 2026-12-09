@@ -3,6 +3,13 @@ add_library(PhotoDuelCore STATIC
     AnalysisCache.h
     ComparisonGeometry.cpp
     ComparisonGeometry.h
+    CullingSession.cpp
+    CullingSession.h
+    Decision.h
+    DecisionCommand.cpp
+    DecisionCommand.h
+    DecisionStore.cpp
+    DecisionStore.h
     DisjointSet.cpp
     DisjointSet.h
     ExactDuplicateFinder.cpp
@@ -11,6 +18,8 @@ add_library(PhotoDuelCore STATIC
     ExifParser.h
     FolderAnalyzer.cpp
     FolderAnalyzer.h
+    FolderDatabase.cpp
+    FolderDatabase.h
     FolderScanner.cpp
     FolderScanner.h
     GeoDistance.cpp

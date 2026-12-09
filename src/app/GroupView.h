@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ComparisonGeometry.h"
+#include "Decision.h"
 #include "PhotoGrouper.h"
 #include "PhotoImageCache.h"
 
@@ -9,17 +10,22 @@
 
 #include <optional>
 
+class CullingSession;
+
 class GroupView : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit GroupView(PhotoImageCache& images, QWidget* parent = nullptr);
+    GroupView(PhotoImageCache& images, const CullingSession& session, QWidget* parent = nullptr);
 
     void setPhotos(const QList<PhotoRecord>* photos);
     void setGroup(const PhotoGroup& group);
     ImageLevel levelForGroupSize(qsizetype photoCount) const;
 
+    const QList<qsizetype>& photoIndexes() const;
+    std::optional<qsizetype> currentPhotoIndex() const;
+    void selectPhoto(qsizetype photoIndex);
     void selectNextPhoto();
     void selectPreviousPhoto();
     void toggleSingleMode();
@@ -58,6 +64,7 @@ private:
     static constexpr double defaultAspectRatio = 4.0 / 3.0;
 
     PhotoImageCache& m_images;
+    const CullingSession& m_session;
     const QList<PhotoRecord>* m_photos = nullptr;
     QList<qsizetype> m_photoIndexes;
     qsizetype m_currentPosition = 0;
@@ -77,9 +84,13 @@ private:
     void zoomAt(const QPoint& point, double zoom);
     void updateCursor();
     void onImageReady(qsizetype photoIndex);
+    void onDecisionsChanged(const QList<qsizetype>& photoIndexes);
 
     void paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount);
     void paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount);
-    void paintCaption(QPainter& painter, const Tile& tile) const;
+    void paintDecision(QPainter& painter, const Tile& tile, Decision decision) const;
+    void paintFrame(QPainter& painter, const Tile& tile, const QColor& color, double inset) const;
+    void paintCaption(QPainter& painter, const Tile& tile, Decision decision) const;
+    static QColor decisionColor(Decision decision);
     QImage fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size);
 };
