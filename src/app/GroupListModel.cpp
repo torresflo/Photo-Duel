@@ -39,6 +39,14 @@ void GroupListModel::appendGroups(const QList<PhotoGroup>& groups)
     endInsertRows();
 }
 
+void GroupListModel::clearGroups()
+{
+    beginResetModel();
+    m_groups.clear();
+    m_rowByPhoto.clear();
+    endResetModel();
+}
+
 PhotoGroup GroupListModel::group(int row) const
 {
     return row >= 0 && row < m_groups.size() ? m_groups[row] : PhotoGroup{};

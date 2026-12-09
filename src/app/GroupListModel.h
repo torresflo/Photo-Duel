@@ -21,6 +21,7 @@ public:
 
     void setPhotos(const QList<PhotoRecord>* photos);
     void appendGroups(const QList<PhotoGroup>& groups);
+    void clearGroups();
     PhotoGroup group(int row) const;
     const QList<PhotoGroup>& groups() const;
     int rowOfPhoto(qsizetype photoIndex) const;

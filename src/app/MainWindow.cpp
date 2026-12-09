@@ -6,10 +6,13 @@
 #include "DecisionStore.h"
 #include "GroupListModel.h"
 #include "GroupView.h"
+#include "GroupingPanel.h"
 #include "PhotoImageCache.h"
 #include "RecycleBin.h"
+#include "ShortcutOverlay.h"
 #include "ThumbnailCache.h"
 
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -47,6 +50,8 @@ MainWindow::MainWindow(QWidget* parent)
     createViews();
     createStatusBar();
     createMenus();
+    m_shortcutOverlay = new ShortcutOverlay(*menuBar(), this);
+    restoreSettings();
     connect(&m_analysisWatcher, &QFutureWatcher<FolderAnalysis>::finished, this, &MainWindow::finishAnalysis);
     connect(m_session, &CullingSession::decisionsChanged, this, &MainWindow::updateDecisionSummary);
     connect(m_session, &CullingSession::saveFailed, this, [this] {
@@ -57,33 +62,65 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
-    stopAnalysis();
+    m_stopRequested = true;
+    m_analysisWatcher.waitForFinished();
 }
 
 void MainWindow::openFolder(const QString& folderPath)
 {
     stopAnalysis();
-    m_stopRequested = false;
     QSettings().setValue("lastFolder", folderPath);
     setWindowTitle(QString("Photo-Duel — %1").arg(folderPath));
     m_statusLabel->setText(tr("Reading %1…").arg(folderPath));
-    m_analysisStartMilliseconds = QDateTime::currentMSecsSinceEpoch();
     m_analysis.folderPath = folderPath;
-    const AnalysisCallbacks callbacks = createAnalysisCallbacks();
-    m_analysisWatcher.setFuture(QtConcurrent::run(
-        [folderPath, callbacks] { return FolderAnalyzer().analyze(folderPath, callbacks); }));
+    m_pendingFocusPhoto.reset();
+    const GroupingParameters parameters = m_parameters;
+    startAnalysis([folderPath, parameters](const AnalysisCallbacks& callbacks) {
+        return FolderAnalyzer(parameters).analyze(folderPath, callbacks);
+    });
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    QSettings settings;
+    settings.setValue("window/geometry", saveGeometry());
+    settings.setValue("window/splitter", m_splitter->saveState());
+    settings.setValue("window/groupingPanelVisible", m_groupingPanel->isVisible());
+    event->accept();
+}
+
+void MainWindow::restoreSettings()
+{
+    const QSettings settings;
+    restoreGeometry(settings.value("window/geometry").toByteArray());
+    m_splitter->restoreState(settings.value("window/splitter").toByteArray());
+    m_groupingPanel->setVisible(settings.value("window/groupingPanelVisible", false).toBool());
+    const GroupingParameters defaults;
+    m_parameters.maximumTimeGapMilliseconds =
+        settings.value("grouping/maximumTimeGapMilliseconds", defaults.maximumTimeGapMilliseconds).toLongLong();
+    m_parameters.maximumDistanceMeters = settings.value("grouping/maximumDistanceMeters", defaults.maximumDistanceMeters).toDouble();
+    m_parameters.maximumHashDistance = settings.value("grouping/maximumHashDistance", defaults.maximumHashDistance).toInt();
+    m_groupingPanel->setParameters(m_parameters);
+}
+
+void MainWindow::saveGroupingParameters() const
+{
+    QSettings settings;
+    settings.setValue("grouping/maximumTimeGapMilliseconds", m_parameters.maximumTimeGapMilliseconds);
+    settings.setValue("grouping/maximumDistanceMeters", m_parameters.maximumDistanceMeters);
+    settings.setValue("grouping/maximumHashDistance", m_parameters.maximumHashDistance);
 }
 
 void MainWindow::createViews()
 {
     m_groupView = new GroupView(*m_images, *m_session);
 
-    auto* splitter = new QSplitter;
-    splitter->addWidget(createGroupPanel());
-    splitter->addWidget(m_groupView);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({300, 1100});
-    setCentralWidget(splitter);
+    m_splitter = new QSplitter;
+    m_splitter->addWidget(createGroupPanel());
+    m_splitter->addWidget(m_groupView);
+    m_splitter->setStretchFactor(1, 1);
+    m_splitter->setSizes({300, 1100});
+    setCentralWidget(m_splitter);
     m_groupView->setFocus();
 
     connect(m_groupList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWindow::showGroup);
@@ -106,10 +143,14 @@ QWidget* MainWindow::createGroupPanel()
     m_groupList->setFocusPolicy(Qt::NoFocus);
     m_groupList->setStyleSheet("QListView::item:selected { background: palette(highlight); color: palette(highlighted-text); }");
 
+    m_groupingPanel = new GroupingPanel;
+    connect(m_groupingPanel, &GroupingPanel::parametersChanged, this, &MainWindow::regroup);
+
     auto* panel = new QWidget;
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_filterBox);
+    layout->addWidget(m_groupingPanel);
     layout->addWidget(m_groupList);
     return panel;
 }
@@ -135,7 +176,7 @@ void MainWindow::createMenus()
     addShortcutAction(fileMenu, tr("&Move Rejected Photos to Recycle Bin…"),
                       {Qt::CTRL | Qt::Key_Return, Qt::CTRL | Qt::Key_Enter}, [this] { moveRejectedPhotosToTrash(); });
     fileMenu->addSeparator();
-    fileMenu->addAction(tr("&Quit"), QKeySequence::Quit, this, &QWidget::close);
+    fileMenu->addAction(tr("&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
 
     createEditMenu();
     createDecideMenu();
@@ -198,6 +239,10 @@ void MainWindow::createViewMenu()
     addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_groupView->toggleActualSize(); });
     addShortcutAction(viewMenu, tr("Fit"), {Qt::Key_Escape}, [this] { m_groupView->resetZoom(); });
     viewMenu->addSeparator();
+    addShortcutAction(viewMenu, tr("Grouping Settings"), {Qt::Key_G},
+                      [this] { m_groupingPanel->setVisible(!m_groupingPanel->isVisible()); });
+    addShortcutAction(viewMenu, tr("Keyboard Shortcuts"), {Qt::Key_Question, Qt::Key_F1},
+                      [this] { m_shortcutOverlay->toggle(); });
     addShortcutAction(viewMenu, tr("Show Groups To Do"), {Qt::CTRL | Qt::Key_1},
                       [this] { setGroupFilter(GroupFilterModel::Filter::ToDo); });
     addShortcutAction(viewMenu, tr("Show Done Groups"), {Qt::CTRL | Qt::Key_2},
@@ -214,11 +259,77 @@ void MainWindow::addShortcutAction(QMenu* menu, const QString& text, const QList
     connect(action, &QAction::triggered, this, handler);
 }
 
+void MainWindow::startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis)
+{
+    m_stopRequested = false;
+    m_analysisStartMilliseconds = QDateTime::currentMSecsSinceEpoch();
+    const AnalysisCallbacks callbacks = createAnalysisCallbacks();
+    m_analysisWatcher.setFuture(QtConcurrent::run([analysis, callbacks] { return analysis(callbacks); }));
+}
+
 void MainWindow::stopAnalysis()
 {
     // The analyzer checks the request between two batches, so this waits a fraction of a second at most.
     m_stopRequested = true;
     m_analysisWatcher.waitForFinished();
+    QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
+    const QFuture<FolderAnalysis> future = m_analysisWatcher.future();
+    if (!future.isValid() || future.result().folderPath != m_analysis.folderPath)
+        return;
+    // Keep what the stopped analysis computed: its finished signal is dropped by the next setFuture.
+    const FolderAnalysis stopped = future.result();
+    m_analysis.photos = stopped.photos;
+    m_analysis.exactDuplicates = stopped.exactDuplicates;
+}
+
+void MainWindow::regroup(const GroupingParameters& parameters)
+{
+    m_parameters = parameters;
+    saveGroupingParameters();
+    if (m_analysis.photos.isEmpty())
+        return;
+    stopAnalysis();
+    m_pendingFocusPhoto = m_groupView->currentPhotoIndex();
+    m_groupListModel->clearGroups();
+    m_analysis.groups.clear();
+    m_statusLabel->setText(tr("%1 photos · regrouping…").arg(m_analysis.photos.size()));
+    const FolderAnalysis current = m_analysis;
+    startAnalysis([current, parameters](const AnalysisCallbacks& callbacks) {
+        return FolderAnalyzer(parameters).regroup(current, callbacks);
+    });
+}
+
+void MainWindow::revealPendingFocus()
+{
+    if (!m_pendingFocusPhoto)
+        return;
+    if (!revealPhoto(*m_pendingFocusPhoto))
+        selectGroupNearPhoto(*m_pendingFocusPhoto);
+    m_pendingFocusPhoto.reset();
+}
+
+bool MainWindow::revealPhoto(qsizetype photoIndex)
+{
+    const int row = m_groupFilter->rowForSourceRow(m_groupListModel->rowOfPhoto(photoIndex));
+    if (row < 0)
+        return false;
+    selectGroup(row);
+    m_groupView->selectPhoto(photoIndex);
+    return true;
+}
+
+void MainWindow::selectGroupNearPhoto(qsizetype photoIndex)
+{
+    const qint64 timestamp = m_analysis.photos[photoIndex].timestampMilliseconds();
+    const int rowCount = m_groupFilter->rowCount();
+    for (int row = 0; row < rowCount; ++row) {
+        const PhotoGroup group = groupAtRow(row);
+        if (m_analysis.photos[group.photoIndexes.last()].timestampMilliseconds() >= timestamp) {
+            selectGroup(row);
+            return;
+        }
+    }
+    selectGroup(rowCount - 1);
 }
 
 void MainWindow::chooseFolder()
@@ -271,7 +382,9 @@ void MainWindow::showPhotos(const QList<PhotoRecord>& photos)
 void MainWindow::appendGroups(const QList<PhotoGroup>& groups)
 {
     m_groupListModel->appendGroups(groups);
-    if (!m_groupList->currentIndex().isValid())
+    if (m_pendingFocusPhoto && revealPhoto(*m_pendingFocusPhoto))
+        m_pendingFocusPhoto.reset();
+    else if (!m_pendingFocusPhoto && !m_groupList->currentIndex().isValid())
         selectGroup(0);
     updateDecisionSummary();
 }
@@ -289,6 +402,9 @@ void MainWindow::showProgress(AnalysisStep step, qsizetype processedPhotos, qsiz
     m_statusLabel->setText(tr("%1 photos · %2").arg(m_analysis.photos.size()).arg(stepText));
     m_progressBar->setRange(0, static_cast<int>(totalPhotos));
     m_progressBar->setValue(static_cast<int>(processedPhotos));
+    m_progressBar->setVisible(true);
+    if (step == AnalysisStep::Grouping && processedPhotos == totalPhotos)
+        revealPendingFocus();
 }
 
 void MainWindow::finishAnalysis()
@@ -296,6 +412,7 @@ void MainWindow::finishAnalysis()
     if (m_analysisWatcher.isRunning())
         return;
     m_analysis = m_analysisWatcher.result();
+    revealPendingFocus();
     m_groupView->update();
     m_progressBar->setVisible(false);
 
@@ -459,9 +576,7 @@ void MainWindow::revealCommand(int commandIndex)
     const auto* command = dynamic_cast<const DecisionCommand*>(m_undoStack->command(commandIndex));
     if (!command)
         return;
-    const qsizetype photoIndex = command->photoIndexes().first();
-    selectGroup(m_groupFilter->rowForSourceRow(m_groupListModel->rowOfPhoto(photoIndex)));
-    m_groupView->selectPhoto(photoIndex);
+    revealPhoto(command->photoIndexes().first());
 }
 
 void MainWindow::moveRejectedPhotosToTrash()

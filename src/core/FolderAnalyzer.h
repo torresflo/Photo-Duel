@@ -14,6 +14,7 @@ struct FolderAnalysis
 {
     QString folderPath;
     QList<PhotoRecord> photos;
+    QList<QList<qsizetype>> exactDuplicates;
     QList<PhotoGroup> groups;
 };
 
@@ -38,12 +39,15 @@ public:
     explicit FolderAnalyzer(const GroupingParameters& parameters = {});
 
     FolderAnalysis analyze(const QString& folderPath, const AnalysisCallbacks& callbacks = {}) const;
+    FolderAnalysis regroup(FolderAnalysis analysis, const AnalysisCallbacks& callbacks = {}) const;
 
 private:
     static constexpr qsizetype photosPerBatch = 64;
 
     GroupingParameters m_parameters;
 
+    void groupAndScore(FolderAnalysis& analysis, const AnalysisCallbacks& callbacks,
+                       const std::function<void()>& storeProgress) const;
     QList<PhotoRecord> readPhotos(const QList<PhotoFile>& files, const QHash<QString, PhotoRecord>& cached) const;
     std::optional<PhotoRecord> findUnchanged(const PhotoFile& file, const QHash<QString, PhotoRecord>& cached) const;
     QList<PhotoGroup> refineGroups(QList<PhotoRecord>& photos, const QList<PhotoGroup>& candidates,
@@ -58,5 +62,6 @@ private:
     bool isStopRequested(const AnalysisCallbacks& callbacks) const;
     void storeIfChanged(AnalysisCache& cache, const QList<PhotoRecord>& photos,
                         const QHash<QString, PhotoRecord>& cached) const;
+    static qsizetype computedValueCount(const QList<PhotoRecord>& photos);
     bool isCacheCurrent(const QList<PhotoRecord>& photos, const QHash<QString, PhotoRecord>& cached) const;
 };

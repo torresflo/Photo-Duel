@@ -27,16 +27,35 @@ FolderAnalysis FolderAnalyzer::analyze(const QString& folderPath, const Analysis
     if (callbacks.photosRead)
         callbacks.photosRead(analysis.photos);
 
-    const QList<QList<qsizetype>> exactDuplicates = ExactDuplicateFinder().find(analysis.photos);
-    const QList<PhotoGroup> candidates = PhotoGrouper(m_parameters).group(analysis.photos, exactDuplicates);
-    analysis.groups = refineGroups(analysis.photos, candidates, exactDuplicates, callbacks);
-    storeIfChanged(cache, analysis.photos, cached);
-    if (isStopRequested(callbacks))
-        return analysis;
-
-    scoreSharpness(analysis.photos, analysis.groups, callbacks);
-    storeIfChanged(cache, analysis.photos, cached);
+    analysis.exactDuplicates = ExactDuplicateFinder().find(analysis.photos);
+    groupAndScore(analysis, callbacks, [&] { storeIfChanged(cache, analysis.photos, cached); });
     return analysis;
+}
+
+FolderAnalysis FolderAnalyzer::regroup(FolderAnalysis analysis, const AnalysisCallbacks& callbacks) const
+{
+    // The photo list is reused as is: only hashes and scores of newly grouped photos are computed.
+    AnalysisCache cache(analysis.folderPath);
+    qsizetype storedValueCount = computedValueCount(analysis.photos);
+    groupAndScore(analysis, callbacks, [&] {
+        const qsizetype valueCount = computedValueCount(analysis.photos);
+        if (valueCount != storedValueCount)
+            cache.store(analysis.photos);
+        storedValueCount = valueCount;
+    });
+    return analysis;
+}
+
+void FolderAnalyzer::groupAndScore(FolderAnalysis& analysis, const AnalysisCallbacks& callbacks,
+                                   const std::function<void()>& storeProgress) const
+{
+    const QList<PhotoGroup> candidates = PhotoGrouper(m_parameters).group(analysis.photos, analysis.exactDuplicates);
+    analysis.groups = refineGroups(analysis.photos, candidates, analysis.exactDuplicates, callbacks);
+    storeProgress();
+    if (isStopRequested(callbacks))
+        return;
+    scoreSharpness(analysis.photos, analysis.groups, callbacks);
+    storeProgress();
 }
 
 QList<PhotoRecord> FolderAnalyzer::readPhotos(const QList<PhotoFile>& files,
@@ -169,6 +188,12 @@ void FolderAnalyzer::storeIfChanged(AnalysisCache& cache, const QList<PhotoRecor
 {
     if (!isCacheCurrent(photos, cached))
         cache.store(photos);
+}
+
+qsizetype FolderAnalyzer::computedValueCount(const QList<PhotoRecord>& photos)
+{
+    return std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.perceptualHash.has_value(); })
+        + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.sharpness.has_value(); });
 }
 
 bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHash<QString, PhotoRecord>& cached) const

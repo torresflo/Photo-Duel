@@ -3,6 +3,7 @@
 #include "Decision.h"
 #include "FolderAnalyzer.h"
 #include "GroupFilterModel.h"
+#include "GroupingParameters.h"
 #include "TrashOperation.h"
 #include "TrashPlan.h"
 
@@ -14,13 +15,16 @@
 
 class CullingSession;
 class GroupListModel;
+class GroupingPanel;
 class GroupView;
 class PhotoImageCache;
 class QComboBox;
 class QLabel;
 class QListView;
 class QProgressBar;
+class QSplitter;
 class QUndoStack;
+class ShortcutOverlay;
 class ThumbnailCache;
 
 class MainWindow : public QMainWindow
@@ -33,6 +37,9 @@ public:
 
     void openFolder(const QString& folderPath);
 
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private:
     static constexpr qint64 imageCacheBytes = 2048LL * 1024 * 1024;
     static constexpr int numberedPhotoCount = 9;
@@ -44,6 +51,9 @@ private:
     GroupListModel* m_groupListModel = nullptr;
     GroupFilterModel* m_groupFilter = nullptr;
     QComboBox* m_filterBox = nullptr;
+    GroupingPanel* m_groupingPanel = nullptr;
+    ShortcutOverlay* m_shortcutOverlay = nullptr;
+    QSplitter* m_splitter = nullptr;
     QListView* m_groupList = nullptr;
     GroupView* m_groupView = nullptr;
     QLabel* m_statusLabel = nullptr;
@@ -54,6 +64,8 @@ private:
     std::atomic_bool m_stopRequested = false;
     FolderAnalysis m_analysis;
     qint64 m_analysisStartMilliseconds = 0;
+    GroupingParameters m_parameters;
+    std::optional<qsizetype> m_pendingFocusPhoto;
 
     void createViews();
     QWidget* createGroupPanel();
@@ -66,8 +78,15 @@ private:
     void addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
                            const std::function<void()>& handler);
 
+    void restoreSettings();
+    void saveGroupingParameters() const;
     void chooseFolder();
+    void startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis);
     void stopAnalysis();
+    void regroup(const GroupingParameters& parameters);
+    void revealPendingFocus();
+    bool revealPhoto(qsizetype photoIndex);
+    void selectGroupNearPhoto(qsizetype photoIndex);
     AnalysisCallbacks createAnalysisCallbacks();
     void showPhotos(const QList<PhotoRecord>& photos);
     void appendGroups(const QList<PhotoGroup>& groups);

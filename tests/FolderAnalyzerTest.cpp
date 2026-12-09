@@ -149,6 +149,31 @@ private slots:
         QVERIFY(!cached["alone.jpg"].sharpness.has_value());
     }
 
+    void regroupAppliesNewParametersWithoutRereading()
+    {
+        QTemporaryDir directory;
+        writeJpeg(directory, "a.jpg", "2026:09:18 12:00:00", 14);
+        writeJpeg(directory, "b.jpg", "2026:09:18 12:00:05", 14, 20);
+        writeJpeg(directory, "c.jpg", "2026:09:18 12:00:25", 14, 40);
+        const FolderAnalysis first = FolderAnalyzer().analyze(directory.path());
+        QCOMPARE(first.groups.size(), 1);
+        QCOMPARE(first.groups.first().photoIndexes.size(), 2);
+
+        bool photosRead = false;
+        AnalysisCallbacks callbacks;
+        callbacks.photosRead = [&](const QList<PhotoRecord>&) { photosRead = true; };
+        GroupingParameters wider;
+        wider.maximumTimeGapMilliseconds = 30000;
+        const FolderAnalysis regrouped = FolderAnalyzer(wider).regroup(first, callbacks);
+
+        QVERIFY(!photosRead);
+        QCOMPARE(regrouped.groups.size(), 1);
+        QCOMPARE(regrouped.groups.first().photoIndexes, (QList<qsizetype>{0, 1, 2}));
+        QVERIFY(regrouped.photos[2].perceptualHash.has_value());
+        QVERIFY(regrouped.photos[2].sharpness.has_value());
+        QVERIFY(AnalysisCache(directory.path()).load(directory.path())["c.jpg"].sharpness.has_value());
+    }
+
     void stopsWhenRequested()
     {
         QTemporaryDir directory;
