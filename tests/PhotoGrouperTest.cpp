@@ -9,6 +9,7 @@ class PhotoGrouperTest : public QObject
 
 private:
     const QDateTime m_origin = QDateTime(QDate(2026, 9, 18), QTime(12, 0), QTimeZone::UTC);
+    const GroupingParameters m_parameters{3000, 30.0, 12};
 
     PhotoRecord photoAt(qint64 milliseconds, std::optional<GeoPosition> position = std::nullopt) const
     {
@@ -29,7 +30,7 @@ private:
                                          const QList<QList<qsizetype>>& exactDuplicates = {}) const
     {
         QList<QList<qsizetype>> result;
-        for (const PhotoGroup& group : PhotoGrouper(GroupingParameters{}).group(photos, exactDuplicates))
+        for (const PhotoGroup& group : PhotoGrouper(m_parameters).group(photos, exactDuplicates))
             result.append(group.photoIndexes);
         return result;
     }
@@ -92,7 +93,7 @@ private slots:
     void groupsOnlySelectedPhotos()
     {
         const QList<PhotoRecord> photos{photoAt(0), photoAt(1000), photoAt(2000), photoAt(3000)};
-        const QList<PhotoGroup> groups = PhotoGrouper(GroupingParameters{}).group(photos, {3, 1, 2}, {{0, 3}});
+        const QList<PhotoGroup> groups = PhotoGrouper(m_parameters).group(photos, {3, 1, 2}, {{0, 3}});
 
         QCOMPARE(groups.size(), 1);
         QCOMPARE(groups.first().photoIndexes, (QList<qsizetype>{1, 2, 3}));

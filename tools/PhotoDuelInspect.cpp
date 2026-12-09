@@ -5,6 +5,7 @@
 
 #include <QGuiApplication>
 #include <QPainter>
+#include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QMap>
@@ -152,11 +153,13 @@ struct LinkedPair
     int distance = 0;
 };
 
-class HashThresholdStudy
+class GroupingStudy
 {
 public:
-    explicit HashThresholdStudy(const FolderAnalysis& analysis)
+    GroupingStudy(const FolderAnalysis& analysis, qint64 minimumGapMilliseconds, qint64 maximumGapMilliseconds)
         : m_photos(analysis.photos)
+        , m_minimumGapMilliseconds(minimumGapMilliseconds)
+        , m_maximumGapMilliseconds(maximumGapMilliseconds)
         , m_pairs(collectLinkedPairs())
     {
     }
@@ -164,7 +167,8 @@ public:
     void print(QTextStream& output) const
     {
         const QList<int> bucketLimits{4, 8, 10, 12, 14, 16, 20, 24, 32, 64};
-        output << "Hash distance of time+GPS linked pairs (" << m_pairs.size() << " pairs):\n ";
+        output << "Hash distance of GPS-close pairs with gap in ]" << m_minimumGapMilliseconds / 1000.0 << " s, "
+               << m_maximumGapMilliseconds / 1000.0 << " s] (" << m_pairs.size() << " pairs):\n ";
         int previousLimit = -1;
         for (const int limit : bucketLimits) {
             const auto count = std::count_if(m_pairs.cbegin(), m_pairs.cend(), [&](const LinkedPair& pair) {
@@ -183,7 +187,20 @@ public:
                 groupedPhotos += group.photoIndexes.size();
             output << " H" << threshold << "=" << groups.size() << "/" << groupedPhotos;
         }
-        output << " (groups/photos)\n";
+        output << " (groups/photos)\nGroups by time gap T (default H):";
+        for (const qint64 seconds : {3, 5, 7, 10, 15}) {
+            GroupingParameters parameters;
+            parameters.maximumTimeGapMilliseconds = seconds * 1000;
+            const QList<PhotoGroup> groups = PhotoGrouper(parameters).group(m_photos, {});
+            qsizetype groupedPhotos = 0;
+            qsizetype largestGroup = 0;
+            for (const PhotoGroup& group : groups) {
+                groupedPhotos += group.photoIndexes.size();
+                largestGroup = std::max(largestGroup, group.photoIndexes.size());
+            }
+            output << " T" << seconds << "s=" << groups.size() << "/" << groupedPhotos << " (max " << largestGroup << ")";
+        }
+        output << "\n";
     }
 
     void writeContactSheet(const QString& outputPath, const QList<int>& targetDistances) const
@@ -218,11 +235,13 @@ public:
 
 private:
     QList<PhotoRecord> m_photos;
+    qint64 m_minimumGapMilliseconds = 0;
+    qint64 m_maximumGapMilliseconds = 0;
     QList<LinkedPair> m_pairs;
 
     QList<LinkedPair> collectLinkedPairs() const
     {
-        GroupingParameters withoutHashes;
+        const GroupingParameters defaults;
         QList<qsizetype> order(m_photos.size());
         std::iota(order.begin(), order.end(), 0);
         std::stable_sort(order.begin(), order.end(), [&](qsizetype first, qsizetype second) {
@@ -232,11 +251,11 @@ private:
         for (qsizetype position = 1; position < order.size(); ++position) {
             const PhotoRecord& previous = m_photos[order[position - 1]];
             const PhotoRecord& next = m_photos[order[position]];
-            const bool isClose = next.timestampMilliseconds() - previous.timestampMilliseconds()
-                    <= withoutHashes.maximumTimeGapMilliseconds
+            const qint64 gap = next.timestampMilliseconds() - previous.timestampMilliseconds();
+            const bool isClose = gap > m_minimumGapMilliseconds && gap <= m_maximumGapMilliseconds
                 && (!previous.metadata.position || !next.metadata.position
                     || GeoDistance::metersBetween(*previous.metadata.position, *next.metadata.position)
-                        <= withoutHashes.maximumDistanceMeters);
+                        <= defaults.maximumDistanceMeters);
             if (isClose && previous.perceptualHash && next.perceptualHash)
                 pairs.append(LinkedPair{order[position - 1], order[position],
                                         PerceptualHasher::distance(*previous.perceptualHash, *next.perceptualHash)});
@@ -263,10 +282,20 @@ int main(int argc, char* argv[])
 {
     QGuiApplication application(argc, argv);
     QTextStream output(stdout);
-    if (argc < 2) {
-        output << "Usage: PhotoDuelInspect <folder> [contact-sheet.png [distance,distance,...]]\n";
-        return 1;
-    }
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addPositionalArgument("folder", "Folder to analyze.");
+    const QCommandLineOption sheetOption("sheet", "Write a contact sheet of photo pairs to <file>.", "file");
+    const QCommandLineOption distancesOption("distances", "Hash distances shown in the contact sheet.", "list",
+                                             "6,10,14,18,22,26,30,34");
+    const QCommandLineOption gapOption("gap", "Time gap range of studied pairs, in milliseconds.", "minimum,maximum",
+                                       "0,3000");
+    parser.addOptions({sheetOption, distancesOption, gapOption});
+    parser.process(application);
+    if (parser.positionalArguments().isEmpty())
+        parser.showHelp(1);
+    const QString folderPath = parser.positionalArguments().first();
 
     QElapsedTimer timer;
     timer.start();
@@ -278,21 +307,24 @@ int main(int argc, char* argv[])
         if (firstGroupsMilliseconds < 0)
             firstGroupsMilliseconds = timer.elapsed();
     };
-    const FolderAnalysis analysis = FolderAnalyzer().analyze(QString::fromLocal8Bit(argv[1]), callbacks);
+    const FolderAnalysis analysis = FolderAnalyzer().analyze(folderPath, callbacks);
     output << "Photos read after " << photosReadMilliseconds << " ms, first groups after " << firstGroupsMilliseconds
            << " ms\n";
     output << "Analysis (list + metadata + duplicates + hashes + grouping): " << timer.elapsed() << " ms\n";
     FolderReport(analysis).print(output);
-    const HashThresholdStudy study(analysis);
+
+    const QStringList gapRange = parser.value(gapOption).split(',');
+    const qint64 maximumGap = gapRange.value(1).toLongLong();
+    GroupingParameters studyParameters;
+    studyParameters.maximumTimeGapMilliseconds = std::max<qint64>(maximumGap, 15000);
+    const FolderAnalysis widerAnalysis = FolderAnalyzer(studyParameters).analyze(folderPath);
+    const GroupingStudy study(widerAnalysis, gapRange.value(0).toLongLong(), maximumGap);
     study.print(output);
-    if (argc > 2) {
-        QList<int> distances{6, 10, 12, 14, 16, 18, 22, 26};
-        if (argc > 3) {
-            distances.clear();
-            for (const QString& distance : QString::fromLocal8Bit(argv[3]).split(','))
-                distances.append(distance.toInt());
-        }
-        study.writeContactSheet(QString::fromLocal8Bit(argv[2]), distances);
+    if (parser.isSet(sheetOption)) {
+        QList<int> distances;
+        for (const QString& distance : parser.value(distancesOption).split(','))
+            distances.append(distance.toInt());
+        study.writeContactSheet(parser.value(sheetOption), distances);
     }
     return 0;
 }
