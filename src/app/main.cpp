@@ -10,5 +10,8 @@ int main(int argc, char* argv[])
 
     MainWindow window;
     window.show();
+    const QStringList arguments = QApplication::arguments();
+    if (arguments.size() > 1)
+        window.openFolder(arguments.at(1));
     return QApplication::exec();
 }
