@@ -80,6 +80,7 @@ private:
     QSizeF imageSize(qsizetype photoIndex) const;
     ImageLevel neededLevel(const QRectF& display, qsizetype tileCount) const;
     void requestVisibleImages();
+    qsizetype wrappedPosition(qsizetype position) const;
     void setCurrentPosition(qsizetype position);
     void zoomAt(const QPoint& point, double zoom);
     void updateCursor();

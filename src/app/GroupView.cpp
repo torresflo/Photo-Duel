@@ -71,12 +71,12 @@ void GroupView::selectPhoto(qsizetype photoIndex)
 
 void GroupView::selectNextPhoto()
 {
-    setCurrentPosition(m_currentPosition + 1);
+    setCurrentPosition(wrappedPosition(m_currentPosition + 1));
 }
 
 void GroupView::selectPreviousPhoto()
 {
-    setCurrentPosition(m_currentPosition - 1);
+    setCurrentPosition(wrappedPosition(m_currentPosition - 1));
 }
 
 void GroupView::toggleSingleMode()
@@ -226,11 +226,15 @@ void GroupView::requestVisibleImages()
         m_images.request(tile.photoIndex, level, RequestPriority::Visible);
         if (!m_singleMode)
             continue;
-        for (const qsizetype neighbor : {tile.position + 1, tile.position - 1}) {
-            if (neighbor >= 0 && neighbor < m_photoIndexes.size())
-                m_images.request(m_photoIndexes[neighbor], level, RequestPriority::Prefetch);
-        }
+        for (const qsizetype neighbor : {tile.position + 1, tile.position - 1})
+            m_images.request(m_photoIndexes[wrappedPosition(neighbor)], level, RequestPriority::Prefetch);
     }
+}
+
+qsizetype GroupView::wrappedPosition(qsizetype position) const
+{
+    const qsizetype count = m_photoIndexes.size();
+    return count == 0 ? 0 : (position % count + count) % count;
 }
 
 void GroupView::setCurrentPosition(qsizetype position)

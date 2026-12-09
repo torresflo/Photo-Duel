@@ -6,10 +6,10 @@
 #include "DecisionStore.h"
 #include "GroupListModel.h"
 #include "GroupView.h"
-#include "GroupingPanel.h"
+#include "GroupingDialog.h"
 #include "PhotoImageCache.h"
 #include "RecycleBin.h"
-#include "ShortcutOverlay.h"
+#include "ShortcutDialog.h"
 #include "ThumbnailCache.h"
 
 #include <QCloseEvent>
@@ -50,7 +50,6 @@ MainWindow::MainWindow(QWidget* parent)
     createViews();
     createStatusBar();
     createMenus();
-    m_shortcutOverlay = new ShortcutOverlay(*menuBar(), this);
     restoreSettings();
     connect(&m_analysisWatcher, &QFutureWatcher<FolderAnalysis>::finished, this, &MainWindow::finishAnalysis);
     connect(m_session, &CullingSession::decisionsChanged, this, &MainWindow::updateDecisionSummary);
@@ -85,7 +84,6 @@ void MainWindow::closeEvent(QCloseEvent* event)
     QSettings settings;
     settings.setValue("window/geometry", saveGeometry());
     settings.setValue("window/splitter", m_splitter->saveState());
-    settings.setValue("window/groupingPanelVisible", m_groupingPanel->isVisible());
     event->accept();
 }
 
@@ -94,13 +92,11 @@ void MainWindow::restoreSettings()
     const QSettings settings;
     restoreGeometry(settings.value("window/geometry").toByteArray());
     m_splitter->restoreState(settings.value("window/splitter").toByteArray());
-    m_groupingPanel->setVisible(settings.value("window/groupingPanelVisible", false).toBool());
     const GroupingParameters defaults;
     m_parameters.maximumTimeGapMilliseconds =
         settings.value("grouping/maximumTimeGapMilliseconds", defaults.maximumTimeGapMilliseconds).toLongLong();
     m_parameters.maximumDistanceMeters = settings.value("grouping/maximumDistanceMeters", defaults.maximumDistanceMeters).toDouble();
     m_parameters.maximumHashDistance = settings.value("grouping/maximumHashDistance", defaults.maximumHashDistance).toInt();
-    m_groupingPanel->setParameters(m_parameters);
 }
 
 void MainWindow::saveGroupingParameters() const
@@ -143,14 +139,10 @@ QWidget* MainWindow::createGroupPanel()
     m_groupList->setFocusPolicy(Qt::NoFocus);
     m_groupList->setStyleSheet("QListView::item:selected { background: palette(highlight); color: palette(highlighted-text); }");
 
-    m_groupingPanel = new GroupingPanel;
-    connect(m_groupingPanel, &GroupingPanel::parametersChanged, this, &MainWindow::regroup);
-
     auto* panel = new QWidget;
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_filterBox);
-    layout->addWidget(m_groupingPanel);
     layout->addWidget(m_groupList);
     return panel;
 }
@@ -173,7 +165,7 @@ void MainWindow::createMenus()
 {
     QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
     fileMenu->addAction(tr("&Open Folder…"), QKeySequence::Open, this, &MainWindow::chooseFolder);
-    addShortcutAction(fileMenu, tr("&Move Rejected Photos to Recycle Bin…"),
+    addShortcutAction(fileMenu, tr("&Apply Decisions…"),
                       {Qt::CTRL | Qt::Key_Return, Qt::CTRL | Qt::Key_Enter}, [this] { moveRejectedPhotosToTrash(); });
     fileMenu->addSeparator();
     fileMenu->addAction(tr("&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
@@ -239,10 +231,8 @@ void MainWindow::createViewMenu()
     addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_groupView->toggleActualSize(); });
     addShortcutAction(viewMenu, tr("Fit"), {Qt::Key_Escape}, [this] { m_groupView->resetZoom(); });
     viewMenu->addSeparator();
-    addShortcutAction(viewMenu, tr("Grouping Settings"), {Qt::Key_G},
-                      [this] { m_groupingPanel->setVisible(!m_groupingPanel->isVisible()); });
-    addShortcutAction(viewMenu, tr("Keyboard Shortcuts"), {Qt::Key_Question, Qt::Key_F1},
-                      [this] { m_shortcutOverlay->toggle(); });
+    addShortcutAction(viewMenu, tr("Grouping Settings…"), {Qt::Key_G}, [this] { showGroupingSettings(); });
+    addShortcutAction(viewMenu, tr("Keyboard Shortcuts…"), {Qt::Key_Question, Qt::Key_F1}, [this] { showKeyboardShortcuts(); });
     addShortcutAction(viewMenu, tr("Show Groups To Do"), {Qt::CTRL | Qt::Key_1},
                       [this] { setGroupFilter(GroupFilterModel::Filter::ToDo); });
     addShortcutAction(viewMenu, tr("Show Done Groups"), {Qt::CTRL | Qt::Key_2},
@@ -338,6 +328,19 @@ void MainWindow::chooseFolder()
     const QString folderPath = QFileDialog::getExistingDirectory(this, tr("Open Folder"), lastFolder);
     if (!folderPath.isEmpty())
         openFolder(folderPath);
+}
+
+void MainWindow::showGroupingSettings()
+{
+    GroupingDialog dialog(m_parameters, this);
+    connect(&dialog, &GroupingDialog::parametersChanged, this, &MainWindow::regroup);
+    dialog.exec();
+}
+
+void MainWindow::showKeyboardShortcuts()
+{
+    ShortcutDialog dialog(*menuBar(), this);
+    dialog.exec();
 }
 
 AnalysisCallbacks MainWindow::createAnalysisCallbacks()
@@ -612,7 +615,7 @@ void MainWindow::moveRejectedPhotosToTrash()
 
 bool MainWindow::confirmTrash(const TrashPlan& plan)
 {
-    QMessageBox box(QMessageBox::Question, tr("Move Rejected Photos"),
+    QMessageBox box(QMessageBox::Question, tr("Apply Decisions"),
                     tr("Move %1 (%2) to the Recycle Bin?")
                         .arg(countText(plan.photoIndexes.size(), tr("rejected photo"), tr("rejected photos")),
                              QLocale().formattedDataSize(plan.totalBytes)),

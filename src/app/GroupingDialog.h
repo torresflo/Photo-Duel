@@ -2,22 +2,23 @@
 
 #include "GroupingParameters.h"
 
+#include <QDialog>
 #include <QTimer>
-#include <QWidget>
 
 class QGridLayout;
 class QLabel;
 class QSlider;
 
-class GroupingPanel : public QWidget
+class GroupingDialog : public QDialog
 {
     Q_OBJECT
 
 public:
-    explicit GroupingPanel(QWidget* parent = nullptr);
+    GroupingDialog(const GroupingParameters& parameters, QWidget* parent = nullptr);
 
     GroupingParameters parameters() const;
     void setParameters(const GroupingParameters& parameters);
+    void done(int result) override;
 
 signals:
     void parametersChanged(const GroupingParameters& parameters);
@@ -26,6 +27,7 @@ private:
     static constexpr int settleMilliseconds = 120;
     static constexpr int metersPerStep = 10;
     static constexpr int hashDistancePerStep = 2;
+    static constexpr int sliderMinimumWidth = 320;
 
     QSlider* m_timeGapSlider = nullptr;
     QSlider* m_distanceSlider = nullptr;
@@ -36,6 +38,7 @@ private:
     QTimer m_settleTimer;
 
     QSlider* addSlider(QGridLayout* layout, int row, int minimum, int maximum, QLabel*& valueLabel);
+    void restoreDefaults();
     void updateLabels();
     void onSliderMoved();
 };

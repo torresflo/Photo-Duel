@@ -1,8 +1,8 @@
 qt_add_executable(PhotoDuel WIN32
     GroupFilterModel.cpp
     GroupFilterModel.h
-    GroupingPanel.cpp
-    GroupingPanel.h
+    GroupingDialog.cpp
+    GroupingDialog.h
     GroupListModel.cpp
     GroupListModel.h
     GroupView.cpp
@@ -10,8 +10,8 @@ qt_add_executable(PhotoDuel WIN32
     main.cpp
     MainWindow.cpp
     MainWindow.h
-    ShortcutOverlay.cpp
-    ShortcutOverlay.h
+    ShortcutDialog.cpp
+    ShortcutDialog.h
 )
 
 target_link_libraries(PhotoDuel PRIVATE PhotoDuelCore Qt6::Widgets)

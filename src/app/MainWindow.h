@@ -15,7 +15,6 @@
 
 class CullingSession;
 class GroupListModel;
-class GroupingPanel;
 class GroupView;
 class PhotoImageCache;
 class QComboBox;
@@ -24,7 +23,6 @@ class QListView;
 class QProgressBar;
 class QSplitter;
 class QUndoStack;
-class ShortcutOverlay;
 class ThumbnailCache;
 
 class MainWindow : public QMainWindow
@@ -51,8 +49,6 @@ private:
     GroupListModel* m_groupListModel = nullptr;
     GroupFilterModel* m_groupFilter = nullptr;
     QComboBox* m_filterBox = nullptr;
-    GroupingPanel* m_groupingPanel = nullptr;
-    ShortcutOverlay* m_shortcutOverlay = nullptr;
     QSplitter* m_splitter = nullptr;
     QListView* m_groupList = nullptr;
     GroupView* m_groupView = nullptr;
@@ -81,6 +77,8 @@ private:
     void restoreSettings();
     void saveGroupingParameters() const;
     void chooseFolder();
+    void showGroupingSettings();
+    void showKeyboardShortcuts();
     void startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis);
     void stopAnalysis();
     void regroup(const GroupingParameters& parameters);
