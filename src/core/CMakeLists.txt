@@ -1,4 +1,6 @@
 add_library(PhotoDuelCore STATIC
+    AnalysisCache.cpp
+    AnalysisCache.h
     DisjointSet.cpp
     DisjointSet.h
     ExactDuplicateFinder.cpp
@@ -14,6 +16,8 @@ add_library(PhotoDuelCore STATIC
     GroupingParameters.h
     JpegHeaderReader.cpp
     JpegHeaderReader.h
+    PerceptualHasher.cpp
+    PerceptualHasher.h
     PhotoGrouper.cpp
     PhotoGrouper.h
     PhotoMetadata.h
@@ -29,5 +33,5 @@ add_library(PhotoDuelCore STATIC
 )
 
 target_include_directories(PhotoDuelCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(PhotoDuelCore PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent)
+target_link_libraries(PhotoDuelCore PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Sql)
 target_compile_options(PhotoDuelCore PRIVATE -Wall -Wextra -Wpedantic)

@@ -1,7 +1,10 @@
 #include "FolderAnalyzer.h"
+#include "GeoDistance.h"
+#include "PerceptualHasher.h"
 #include "ThumbnailLoader.h"
 
-#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QPainter>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QMap>
@@ -9,6 +12,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <numeric>
 
 class FolderReport
 {
@@ -141,19 +145,154 @@ private:
     }
 };
 
+struct LinkedPair
+{
+    qsizetype previous = 0;
+    qsizetype next = 0;
+    int distance = 0;
+};
+
+class HashThresholdStudy
+{
+public:
+    explicit HashThresholdStudy(const FolderAnalysis& analysis)
+        : m_photos(analysis.photos)
+        , m_pairs(collectLinkedPairs())
+    {
+    }
+
+    void print(QTextStream& output) const
+    {
+        const QList<int> bucketLimits{4, 8, 10, 12, 14, 16, 20, 24, 32, 64};
+        output << "Hash distance of time+GPS linked pairs (" << m_pairs.size() << " pairs):\n ";
+        int previousLimit = -1;
+        for (const int limit : bucketLimits) {
+            const auto count = std::count_if(m_pairs.cbegin(), m_pairs.cend(), [&](const LinkedPair& pair) {
+                return pair.distance > previousLimit && pair.distance <= limit;
+            });
+            output << " " << previousLimit + 1 << "-" << limit << ":" << count;
+            previousLimit = limit;
+        }
+        output << "\nGroups by threshold H:";
+        for (const int threshold : {12, 20, 26, 30, 34, 40, 64}) {
+            GroupingParameters parameters;
+            parameters.maximumHashDistance = threshold;
+            const QList<PhotoGroup> groups = PhotoGrouper(parameters).group(m_photos, {});
+            qsizetype groupedPhotos = 0;
+            for (const PhotoGroup& group : groups)
+                groupedPhotos += group.photoIndexes.size();
+            output << " H" << threshold << "=" << groups.size() << "/" << groupedPhotos;
+        }
+        output << " (groups/photos)\n";
+    }
+
+    void writeContactSheet(const QString& outputPath, const QList<int>& targetDistances) const
+    {
+        const QSize thumbnailSize(240, 180);
+        const int labelWidth = 60;
+        const int pairsPerRow = 3;
+        const int rowWidth = pairsPerRow * (2 * thumbnailSize.width() + labelWidth);
+        QImage sheet(rowWidth, targetDistances.size() * thumbnailSize.height(), QImage::Format_RGB32);
+        sheet.fill(Qt::black);
+        QPainter painter(&sheet);
+        painter.setPen(Qt::yellow);
+        painter.setFont(QFont("Arial", 16, QFont::Bold));
+        const ThumbnailLoader loader;
+        for (qsizetype row = 0; row < targetDistances.size(); ++row) {
+            const QList<LinkedPair> pairs = pairsAtDistance(targetDistances[row], pairsPerRow);
+            for (qsizetype column = 0; column < pairs.size(); ++column) {
+                const QPoint origin(column * (2 * thumbnailSize.width() + labelWidth), row * thumbnailSize.height());
+                painter.drawText(QRect(origin, QSize(labelWidth, thumbnailSize.height())), Qt::AlignCenter,
+                                 QString::number(pairs[column].distance));
+                const QPoint firstImage = origin + QPoint(labelWidth, 0);
+                painter.drawImage(firstImage, loader.load(m_photos[pairs[column].previous], thumbnailSize,
+                                                          ThumbnailLoader::Source::PreferEmbedded));
+                painter.drawImage(firstImage + QPoint(thumbnailSize.width(), 0),
+                                  loader.load(m_photos[pairs[column].next], thumbnailSize,
+                                              ThumbnailLoader::Source::PreferEmbedded));
+            }
+        }
+        painter.end();
+        sheet.save(outputPath);
+    }
+
+private:
+    QList<PhotoRecord> m_photos;
+    QList<LinkedPair> m_pairs;
+
+    QList<LinkedPair> collectLinkedPairs() const
+    {
+        GroupingParameters withoutHashes;
+        QList<qsizetype> order(m_photos.size());
+        std::iota(order.begin(), order.end(), 0);
+        std::stable_sort(order.begin(), order.end(), [&](qsizetype first, qsizetype second) {
+            return m_photos[first].timestampMilliseconds() < m_photos[second].timestampMilliseconds();
+        });
+        QList<LinkedPair> pairs;
+        for (qsizetype position = 1; position < order.size(); ++position) {
+            const PhotoRecord& previous = m_photos[order[position - 1]];
+            const PhotoRecord& next = m_photos[order[position]];
+            const bool isClose = next.timestampMilliseconds() - previous.timestampMilliseconds()
+                    <= withoutHashes.maximumTimeGapMilliseconds
+                && (!previous.metadata.position || !next.metadata.position
+                    || GeoDistance::metersBetween(*previous.metadata.position, *next.metadata.position)
+                        <= withoutHashes.maximumDistanceMeters);
+            if (isClose && previous.perceptualHash && next.perceptualHash)
+                pairs.append(LinkedPair{order[position - 1], order[position],
+                                        PerceptualHasher::distance(*previous.perceptualHash, *next.perceptualHash)});
+        }
+        return pairs;
+    }
+
+    QList<LinkedPair> pairsAtDistance(int distance, qsizetype count) const
+    {
+        QList<LinkedPair> matching;
+        for (const LinkedPair& pair : m_pairs) {
+            if (pair.distance == distance)
+                matching.append(pair);
+        }
+        QList<LinkedPair> spread;
+        const qsizetype step = std::max<qsizetype>(1, matching.size() / count);
+        for (qsizetype index = 0; index < matching.size() && spread.size() < count; index += step)
+            spread.append(matching[index]);
+        return spread;
+    }
+};
+
 int main(int argc, char* argv[])
 {
-    QCoreApplication application(argc, argv);
+    QGuiApplication application(argc, argv);
     QTextStream output(stdout);
     if (argc < 2) {
-        output << "Usage: PhotoDuelInspect <folder>\n";
+        output << "Usage: PhotoDuelInspect <folder> [contact-sheet.png [distance,distance,...]]\n";
         return 1;
     }
 
     QElapsedTimer timer;
     timer.start();
-    const FolderAnalysis analysis = FolderAnalyzer().analyze(QString::fromLocal8Bit(argv[1]));
-    output << "Analysis (list + metadata + duplicates + grouping): " << timer.elapsed() << " ms\n";
+    qint64 photosReadMilliseconds = -1;
+    qint64 firstGroupsMilliseconds = -1;
+    AnalysisCallbacks callbacks;
+    callbacks.photosRead = [&](const QList<PhotoRecord>&) { photosReadMilliseconds = timer.elapsed(); };
+    callbacks.groupsFound = [&](const QList<PhotoGroup>&) {
+        if (firstGroupsMilliseconds < 0)
+            firstGroupsMilliseconds = timer.elapsed();
+    };
+    const FolderAnalysis analysis = FolderAnalyzer().analyze(QString::fromLocal8Bit(argv[1]), callbacks);
+    output << "Photos read after " << photosReadMilliseconds << " ms, first groups after " << firstGroupsMilliseconds
+           << " ms\n";
+    output << "Analysis (list + metadata + duplicates + hashes + grouping): " << timer.elapsed() << " ms\n";
     FolderReport(analysis).print(output);
+    const HashThresholdStudy study(analysis);
+    study.print(output);
+    if (argc > 2) {
+        QList<int> distances{6, 10, 12, 14, 16, 18, 22, 26};
+        if (argc > 3) {
+            distances.clear();
+            for (const QString& distance : QString::fromLocal8Bit(argv[3]).split(','))
+                distances.append(distance.toInt());
+        }
+        study.writeContactSheet(QString::fromLocal8Bit(argv[2]), distances);
+    }
     return 0;
 }

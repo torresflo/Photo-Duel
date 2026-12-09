@@ -1,6 +1,7 @@
 #pragma once
 
-#include "FolderAnalyzer.h"
+#include "PhotoGrouper.h"
+#include "PhotoRecord.h"
 
 #include <QAbstractListModel>
 #include <QHash>
@@ -13,18 +14,21 @@ class GroupListModel : public QAbstractListModel
     Q_OBJECT
 
 public:
-    explicit GroupListModel(ThumbnailCache& thumbnails, QObject* parent = nullptr);
-
     static constexpr QSize coverSize{96, 72};
 
-    void setAnalysis(const FolderAnalysis* analysis);
+    explicit GroupListModel(ThumbnailCache& thumbnails, QObject* parent = nullptr);
+
+    void setPhotos(const QList<PhotoRecord>* photos);
+    void appendGroups(const QList<PhotoGroup>& groups);
+    PhotoGroup group(int row) const;
 
     int rowCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;
 
 private:
     ThumbnailCache& m_thumbnails;
-    const FolderAnalysis* m_analysis = nullptr;
+    const QList<PhotoRecord>* m_photos = nullptr;
+    QList<PhotoGroup> m_groups;
     QHash<qsizetype, int> m_rowByCoverPhoto;
 
     QString describe(const PhotoGroup& group, int row) const;

@@ -6,4 +6,5 @@ struct GroupingParameters
 {
     qint64 maximumTimeGapMilliseconds = 3000;
     double maximumDistanceMeters = 30.0;
+    int maximumHashDistance = 30;
 };

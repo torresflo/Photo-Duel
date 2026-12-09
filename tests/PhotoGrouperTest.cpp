@@ -18,6 +18,13 @@ private:
         return photo;
     }
 
+    PhotoRecord photoWithHash(qint64 milliseconds, quint64 perceptualHash) const
+    {
+        PhotoRecord photo = photoAt(milliseconds);
+        photo.perceptualHash = perceptualHash;
+        return photo;
+    }
+
     QList<QList<qsizetype>> groupIndexes(const QList<PhotoRecord>& photos,
                                          const QList<QList<qsizetype>>& exactDuplicates = {}) const
     {
@@ -64,6 +71,31 @@ private slots:
     {
         const QList<PhotoRecord> photos{photoAt(0), photoAt(100000), photoAt(500000)};
         QCOMPARE(groupIndexes(photos, {{0, 2}}), (QList<QList<qsizetype>>{{0, 2}}));
+    }
+
+    void splitsWhenPhotosLookDifferent()
+    {
+        const quint64 scene = 0x00FF00FF00FF00FFULL;
+        const quint64 sameSceneSlightlyChanged = scene ^ 0x0000000000000F0FULL;
+        const quint64 otherScene = ~scene;
+        const QList<PhotoRecord> photos{photoWithHash(0, scene), photoWithHash(1000, sameSceneSlightlyChanged),
+                                        photoWithHash(2000, otherScene), photoWithHash(2500, otherScene)};
+        QCOMPARE(groupIndexes(photos), (QList<QList<qsizetype>>{{0, 1}, {2, 3}}));
+    }
+
+    void ignoresMissingHashes()
+    {
+        const QList<PhotoRecord> photos{photoWithHash(0, 0), photoAt(1000), photoWithHash(2000, ~quint64(0))};
+        QCOMPARE(groupIndexes(photos), (QList<QList<qsizetype>>{{0, 1, 2}}));
+    }
+
+    void groupsOnlySelectedPhotos()
+    {
+        const QList<PhotoRecord> photos{photoAt(0), photoAt(1000), photoAt(2000), photoAt(3000)};
+        const QList<PhotoGroup> groups = PhotoGrouper(GroupingParameters{}).group(photos, {3, 1, 2}, {{0, 3}});
+
+        QCOMPARE(groups.size(), 1);
+        QCOMPARE(groups.first().photoIndexes, (QList<qsizetype>{1, 2, 3}));
     }
 
     void fallsBackToFileModificationTime()

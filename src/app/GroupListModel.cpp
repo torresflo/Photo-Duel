@@ -11,28 +11,43 @@ GroupListModel::GroupListModel(ThumbnailCache& thumbnails, QObject* parent)
     connect(&m_thumbnails, &ThumbnailCache::thumbnailReady, this, &GroupListModel::refreshCover);
 }
 
-void GroupListModel::setAnalysis(const FolderAnalysis* analysis)
+void GroupListModel::setPhotos(const QList<PhotoRecord>* photos)
 {
     beginResetModel();
-    m_analysis = analysis;
+    m_photos = photos;
+    m_groups.clear();
     m_rowByCoverPhoto.clear();
-    if (m_analysis) {
-        for (int row = 0; row < m_analysis->groups.size(); ++row)
-            m_rowByCoverPhoto.insert(m_analysis->groups[row].photoIndexes.first(), row);
-    }
     endResetModel();
+}
+
+void GroupListModel::appendGroups(const QList<PhotoGroup>& groups)
+{
+    if (groups.isEmpty())
+        return;
+    const int firstRow = static_cast<int>(m_groups.size());
+    beginInsertRows({}, firstRow, firstRow + static_cast<int>(groups.size()) - 1);
+    for (const PhotoGroup& group : groups) {
+        m_rowByCoverPhoto.insert(group.photoIndexes.first(), static_cast<int>(m_groups.size()));
+        m_groups.append(group);
+    }
+    endInsertRows();
+}
+
+PhotoGroup GroupListModel::group(int row) const
+{
+    return row >= 0 && row < m_groups.size() ? m_groups[row] : PhotoGroup{};
 }
 
 int GroupListModel::rowCount(const QModelIndex& parent) const
 {
-    return parent.isValid() || !m_analysis ? 0 : static_cast<int>(m_analysis->groups.size());
+    return parent.isValid() ? 0 : static_cast<int>(m_groups.size());
 }
 
 QVariant GroupListModel::data(const QModelIndex& index, int role) const
 {
-    if (!m_analysis || !index.isValid() || index.row() >= m_analysis->groups.size())
+    if (!m_photos || !index.isValid() || index.row() >= m_groups.size())
         return {};
-    const PhotoGroup& group = m_analysis->groups[index.row()];
+    const PhotoGroup& group = m_groups[index.row()];
     if (role == Qt::DisplayRole)
         return describe(group, index.row());
     if (role == Qt::DecorationRole)
@@ -55,8 +70,8 @@ QPixmap GroupListModel::coverPixmap(const QImage& thumbnail) const
 
 QString GroupListModel::describe(const PhotoGroup& group, int row) const
 {
-    const PhotoRecord& first = m_analysis->photos[group.photoIndexes.first()];
-    const PhotoRecord& last = m_analysis->photos[group.photoIndexes.last()];
+    const PhotoRecord& first = (*m_photos)[group.photoIndexes.first()];
+    const PhotoRecord& last = (*m_photos)[group.photoIndexes.last()];
     const QDateTime start = first.metadata.captureTime.value_or(first.file.lastModified);
     const double spanSeconds = (last.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
     return tr("#%1 · %2 photos\n%3 · %4 s")

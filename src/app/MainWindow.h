@@ -9,6 +9,7 @@ class GroupListModel;
 class GroupPhotosModel;
 class QLabel;
 class QListView;
+class QProgressBar;
 class ThumbnailCache;
 
 class MainWindow : public QMainWindow
@@ -17,6 +18,7 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     void openFolder(const QString& folderPath);
 
@@ -28,6 +30,7 @@ private:
     QListView* m_groupList = nullptr;
     QListView* m_photoGrid = nullptr;
     QLabel* m_statusLabel = nullptr;
+    QProgressBar* m_progressBar = nullptr;
     QFutureWatcher<FolderAnalysis> m_analysisWatcher;
     FolderAnalysis m_analysis;
     qint64 m_analysisStartMilliseconds = 0;
@@ -35,6 +38,10 @@ private:
     void createViews();
     void createMenus();
     void chooseFolder();
-    void showAnalysis();
+    AnalysisCallbacks createAnalysisCallbacks();
+    void showPhotos(const QList<PhotoRecord>& photos);
+    void appendGroups(const QList<PhotoGroup>& groups);
+    void showProgress(qsizetype processedPhotos, qsizetype totalPhotos);
+    void finishAnalysis();
     void showGroup(const QModelIndex& current);
 };

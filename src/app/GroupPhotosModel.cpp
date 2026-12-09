@@ -12,20 +12,19 @@ GroupPhotosModel::GroupPhotosModel(ThumbnailCache& thumbnails, QObject* parent)
     connect(&m_thumbnails, &ThumbnailCache::thumbnailReady, this, &GroupPhotosModel::refreshPhoto);
 }
 
-void GroupPhotosModel::setAnalysis(const FolderAnalysis* analysis)
+void GroupPhotosModel::setPhotos(const QList<PhotoRecord>* photos)
 {
     beginResetModel();
-    m_analysis = analysis;
+    m_photos = photos;
     m_photoIndexes.clear();
     endResetModel();
 }
 
-void GroupPhotosModel::setGroup(int groupRow)
+void GroupPhotosModel::setGroup(const PhotoGroup& group)
 {
     beginResetModel();
     m_thumbnails.cancelPendingRequests();
-    const bool isValidRow = m_analysis && groupRow >= 0 && groupRow < m_analysis->groups.size();
-    m_photoIndexes = isValidRow ? m_analysis->groups[groupRow].photoIndexes : QList<qsizetype>();
+    m_photoIndexes = m_photos ? group.photoIndexes : QList<qsizetype>();
     endResetModel();
 }
 
@@ -47,14 +46,14 @@ QVariant GroupPhotosModel::data(const QModelIndex& index, int role) const
     if (role == Qt::SizeHintRole)
         return itemSize;
     if (role == Qt::ToolTipRole)
-        return m_analysis->photos[m_photoIndexes[index.row()]].file.path;
+        return (*m_photos)[m_photoIndexes[index.row()]].file.path;
     return {};
 }
 
 QString GroupPhotosModel::describe(int row) const
 {
-    const PhotoRecord& photo = m_analysis->photos[m_photoIndexes[row]];
-    const PhotoRecord& first = m_analysis->photos[m_photoIndexes.first()];
+    const PhotoRecord& photo = (*m_photos)[m_photoIndexes[row]];
+    const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
     const double offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
     return tr("%1. %2  +%3 s")
         .arg(row + 1)

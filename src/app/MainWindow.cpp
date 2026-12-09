@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QListView>
 #include <QMenuBar>
+#include <QProgressBar>
 #include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
@@ -27,7 +28,12 @@ MainWindow::MainWindow(QWidget* parent)
 
     createViews();
     createMenus();
-    connect(&m_analysisWatcher, &QFutureWatcher<FolderAnalysis>::finished, this, &MainWindow::showAnalysis);
+    connect(&m_analysisWatcher, &QFutureWatcher<FolderAnalysis>::finished, this, &MainWindow::finishAnalysis);
+}
+
+MainWindow::~MainWindow()
+{
+    m_analysisWatcher.waitForFinished();
 }
 
 void MainWindow::openFolder(const QString& folderPath)
@@ -36,9 +42,12 @@ void MainWindow::openFolder(const QString& folderPath)
         return;
     QSettings().setValue("lastFolder", folderPath);
     setWindowTitle(QString("Photo-Duel — %1").arg(folderPath));
-    m_statusLabel->setText(tr("Scanning %1…").arg(folderPath));
+    m_statusLabel->setText(tr("Reading %1…").arg(folderPath));
     m_analysisStartMilliseconds = QDateTime::currentMSecsSinceEpoch();
-    m_analysisWatcher.setFuture(QtConcurrent::run([folderPath] { return FolderAnalyzer().analyze(folderPath); }));
+    m_analysis.folderPath = folderPath;
+    const AnalysisCallbacks callbacks = createAnalysisCallbacks();
+    m_analysisWatcher.setFuture(QtConcurrent::run(
+        [folderPath, callbacks] { return FolderAnalyzer().analyze(folderPath, callbacks); }));
 }
 
 void MainWindow::createViews()
@@ -67,7 +76,11 @@ void MainWindow::createViews()
     setCentralWidget(splitter);
 
     m_statusLabel = new QLabel(tr("Open a folder to start (Ctrl+O)"));
+    m_progressBar = new QProgressBar;
+    m_progressBar->setMaximumWidth(240);
+    m_progressBar->setVisible(false);
     statusBar()->addWidget(m_statusLabel, 1);
+    statusBar()->addPermanentWidget(m_progressBar);
 
     connect(m_groupList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWindow::showGroup);
 }
@@ -88,32 +101,70 @@ void MainWindow::chooseFolder()
         openFolder(folderPath);
 }
 
-void MainWindow::showAnalysis()
+AnalysisCallbacks MainWindow::createAnalysisCallbacks()
 {
-    m_groupListModel->setAnalysis(nullptr);
-    m_groupPhotosModel->setAnalysis(nullptr);
-    m_analysis = m_analysisWatcher.result();
+    // Callbacks run on the analysis thread: each one forwards its data to the GUI thread.
+    AnalysisCallbacks callbacks;
+    callbacks.photosRead = [this](const QList<PhotoRecord>& photos) {
+        QMetaObject::invokeMethod(this, [this, photos] { showPhotos(photos); }, Qt::QueuedConnection);
+    };
+    callbacks.groupsFound = [this](const QList<PhotoGroup>& groups) {
+        QMetaObject::invokeMethod(this, [this, groups] { appendGroups(groups); }, Qt::QueuedConnection);
+    };
+    callbacks.progressChanged = [this](qsizetype processedPhotos, qsizetype totalPhotos) {
+        QMetaObject::invokeMethod(
+            this, [this, processedPhotos, totalPhotos] { showProgress(processedPhotos, totalPhotos); },
+            Qt::QueuedConnection);
+    };
+    return callbacks;
+}
+
+void MainWindow::showPhotos(const QList<PhotoRecord>& photos)
+{
+    m_analysis.photos = photos;
+    m_analysis.groups.clear();
     m_coverThumbnails->setPhotos(m_analysis.photos);
     m_gridThumbnails->setPhotos(m_analysis.photos);
-    m_groupListModel->setAnalysis(&m_analysis);
-    m_groupPhotosModel->setAnalysis(&m_analysis);
+    m_groupListModel->setPhotos(&m_analysis.photos);
+    m_groupPhotosModel->setPhotos(&m_analysis.photos);
+    m_statusLabel->setText(tr("%1 photos · comparing…").arg(photos.size()));
+    m_progressBar->setValue(0);
+    m_progressBar->setVisible(true);
+}
+
+void MainWindow::appendGroups(const QList<PhotoGroup>& groups)
+{
+    const bool isFirstBatch = m_groupListModel->rowCount() == 0;
+    m_groupListModel->appendGroups(groups);
+    if (isFirstBatch && m_groupListModel->rowCount() > 0) {
+        m_groupList->setCurrentIndex(m_groupListModel->index(0));
+        m_groupList->setFocus();
+    }
+}
+
+void MainWindow::showProgress(qsizetype processedPhotos, qsizetype totalPhotos)
+{
+    m_progressBar->setRange(0, static_cast<int>(totalPhotos));
+    m_progressBar->setValue(static_cast<int>(processedPhotos));
+}
+
+void MainWindow::finishAnalysis()
+{
+    m_analysis = m_analysisWatcher.result();
+    m_progressBar->setVisible(false);
 
     qsizetype groupedPhotos = 0;
     for (const PhotoGroup& group : std::as_const(m_analysis.groups))
         groupedPhotos += group.photoIndexes.size();
     const double elapsedSeconds = (QDateTime::currentMSecsSinceEpoch() - m_analysisStartMilliseconds) / 1000.0;
-    m_statusLabel->setText(tr("%1 photos · %2 groups (%3 photos) · scanned in %4 s")
+    m_statusLabel->setText(tr("%1 photos · %2 groups (%3 photos) · analyzed in %4 s")
                                .arg(m_analysis.photos.size())
                                .arg(m_analysis.groups.size())
                                .arg(groupedPhotos)
                                .arg(elapsedSeconds, 0, 'f', 1));
-
-    if (m_groupListModel->rowCount() > 0)
-        m_groupList->setCurrentIndex(m_groupListModel->index(0));
-    m_groupList->setFocus();
 }
 
 void MainWindow::showGroup(const QModelIndex& current)
 {
-    m_groupPhotosModel->setGroup(current.isValid() ? current.row() : -1);
+    m_groupPhotosModel->setGroup(m_groupListModel->group(current.isValid() ? current.row() : -1));
 }

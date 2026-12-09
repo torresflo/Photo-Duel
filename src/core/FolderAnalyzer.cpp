@@ -1,9 +1,13 @@
 #include "FolderAnalyzer.h"
 
+#include "AnalysisCache.h"
 #include "ExactDuplicateFinder.h"
 #include "FolderScanner.h"
+#include "PerceptualHasher.h"
 #include "PhotoMetadataReader.h"
+#include "ThumbnailLoader.h"
 
+#include <QFileInfo>
 #include <QtConcurrent>
 
 FolderAnalyzer::FolderAnalyzer(const GroupingParameters& parameters)
@@ -11,20 +15,113 @@ FolderAnalyzer::FolderAnalyzer(const GroupingParameters& parameters)
 {
 }
 
-FolderAnalysis FolderAnalyzer::analyze(const QString& folderPath) const
+FolderAnalysis FolderAnalyzer::analyze(const QString& folderPath, const AnalysisCallbacks& callbacks) const
 {
+    AnalysisCache cache(folderPath);
+    const QHash<QString, PhotoRecord> cached = cache.load(folderPath);
+
     FolderAnalysis analysis;
     analysis.folderPath = folderPath;
-    analysis.photos = readPhotos(folderPath);
+    analysis.photos = readPhotos(FolderScanner().listPhotos(folderPath), cached);
+    if (callbacks.photosRead)
+        callbacks.photosRead(analysis.photos);
+
     const QList<QList<qsizetype>> exactDuplicates = ExactDuplicateFinder().find(analysis.photos);
-    analysis.groups = PhotoGrouper(m_parameters).group(analysis.photos, exactDuplicates);
+    const QList<PhotoGroup> candidates = PhotoGrouper(m_parameters).group(analysis.photos, exactDuplicates);
+    const bool wasCacheCurrent = isCacheCurrent(analysis.photos, cached);
+    analysis.groups = refineGroups(analysis.photos, candidates, exactDuplicates, callbacks);
+
+    if (!wasCacheCurrent || !isCacheCurrent(analysis.photos, cached))
+        cache.store(analysis.photos);
     return analysis;
 }
 
-QList<PhotoRecord> FolderAnalyzer::readPhotos(const QString& folderPath) const
+QList<PhotoRecord> FolderAnalyzer::readPhotos(const QList<PhotoFile>& files,
+                                              const QHash<QString, PhotoRecord>& cached) const
 {
-    const QList<PhotoFile> files = FolderScanner().listPhotos(folderPath);
-    return QtConcurrent::blockingMapped(files, [](const PhotoFile& file) {
-        return PhotoRecord{file, PhotoMetadataReader().read(file.path)};
+    return QtConcurrent::blockingMapped(files, [this, &cached](const PhotoFile& file) {
+        if (auto unchanged = findUnchanged(file, cached))
+            return *unchanged;
+        return PhotoRecord{file, PhotoMetadataReader().read(file.path), std::nullopt};
     });
+}
+
+std::optional<PhotoRecord> FolderAnalyzer::findUnchanged(const PhotoFile& file,
+                                                         const QHash<QString, PhotoRecord>& cached) const
+{
+    const auto entry = cached.constFind(QFileInfo(file.path).fileName());
+    if (entry == cached.cend() || entry->file.size != file.size
+        || entry->file.lastModified.toMSecsSinceEpoch() != file.lastModified.toMSecsSinceEpoch())
+        return std::nullopt;
+    PhotoRecord record = *entry;
+    record.file = file;
+    return record;
+}
+
+QList<PhotoGroup> FolderAnalyzer::refineGroups(QList<PhotoRecord>& photos, const QList<PhotoGroup>& candidates,
+                                               const QList<QList<qsizetype>>& exactDuplicates,
+                                               const AnalysisCallbacks& callbacks) const
+{
+    qsizetype totalPhotos = 0;
+    for (const PhotoGroup& candidate : candidates)
+        totalPhotos += candidate.photoIndexes.size();
+
+    const PhotoGrouper grouper(m_parameters);
+    QList<PhotoGroup> groups;
+    qsizetype processedPhotos = 0;
+    qsizetype batchStart = 0;
+    while (batchStart < candidates.size()) {
+        qsizetype batchEnd = batchStart;
+        QList<qsizetype> batchIndexes;
+        while (batchEnd < candidates.size() && batchIndexes.size() < photosPerBatch)
+            batchIndexes.append(candidates[batchEnd++].photoIndexes);
+        computeMissingHashes(photos, batchIndexes);
+
+        QList<PhotoGroup> batchGroups;
+        for (qsizetype candidate = batchStart; candidate < batchEnd; ++candidate)
+            batchGroups.append(grouper.group(photos, candidates[candidate].photoIndexes, exactDuplicates));
+        groups.append(batchGroups);
+        processedPhotos += batchIndexes.size();
+        if (callbacks.groupsFound && !batchGroups.isEmpty())
+            callbacks.groupsFound(batchGroups);
+        if (callbacks.progressChanged)
+            callbacks.progressChanged(processedPhotos, totalPhotos);
+        batchStart = batchEnd;
+    }
+    return groups;
+}
+
+void FolderAnalyzer::computeMissingHashes(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const
+{
+    QList<qsizetype> missing;
+    for (const qsizetype index : photoIndexes) {
+        if (!photos[index].perceptualHash)
+            missing.append(index);
+    }
+    const QList<std::optional<quint64>> hashes = QtConcurrent::blockingMapped(
+        missing, [this, &photos](qsizetype index) { return computeHash(photos[index]); });
+    for (qsizetype position = 0; position < missing.size(); ++position)
+        photos[missing[position]].perceptualHash = hashes[position];
+}
+
+std::optional<quint64> FolderAnalyzer::computeHash(const PhotoRecord& photo) const
+{
+    const QImage image = ThumbnailLoader().load(photo, QSize(64, 64), ThumbnailLoader::Source::PreferEmbedded);
+    if (image.isNull())
+        return std::nullopt;
+    return PerceptualHasher().hash(image);
+}
+
+bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHash<QString, PhotoRecord>& cached) const
+{
+    if (photos.size() != cached.size())
+        return false;
+    for (const PhotoRecord& photo : photos) {
+        const auto entry = cached.constFind(QFileInfo(photo.file.path).fileName());
+        if (entry == cached.cend() || entry->file.size != photo.file.size
+            || entry->file.lastModified.toMSecsSinceEpoch() != photo.file.lastModified.toMSecsSinceEpoch()
+            || entry->perceptualHash != photo.perceptualHash)
+            return false;
+    }
+    return true;
 }
