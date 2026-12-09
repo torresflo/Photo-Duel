@@ -39,10 +39,16 @@ add_library(PhotoDuelCore STATIC
     PhotoMetadataReader.cpp
     PhotoMetadataReader.h
     PhotoRecord.h
+    RecycleBin.cpp
+    RecycleBin.h
     ThumbnailCache.cpp
     ThumbnailCache.h
     TiffByteReader.cpp
     TiffByteReader.h
+    TrashOperation.cpp
+    TrashOperation.h
+    TrashPlan.cpp
+    TrashPlan.h
 )
 
 target_include_directories(PhotoDuelCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

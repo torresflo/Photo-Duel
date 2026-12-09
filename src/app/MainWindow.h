@@ -3,6 +3,8 @@
 #include "Decision.h"
 #include "FolderAnalyzer.h"
 #include "GroupFilterModel.h"
+#include "TrashOperation.h"
+#include "TrashPlan.h"
 
 #include <QFutureWatcher>
 #include <QMainWindow>
@@ -85,6 +87,13 @@ private:
     void decideUndecidedPhotos(Decision decision);
     void applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text);
     void revealCommand(int commandIndex);
+
+    void moveRejectedPhotosToTrash();
+    bool confirmTrash(const TrashPlan& plan);
+    TrashReport runTrash(const TrashPlan& plan);
+    void reportTrash(const TrashReport& report);
+    QString fileName(qsizetype photoIndex) const;
+    static QString countText(qsizetype count, const QString& singular, const QString& plural);
 
     void showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count);
     void updateDecisionSummary();
