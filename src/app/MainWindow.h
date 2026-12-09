@@ -6,7 +6,8 @@
 #include <QMainWindow>
 
 class GroupListModel;
-class GroupPhotosModel;
+class GroupView;
+class PhotoImageCache;
 class QLabel;
 class QListView;
 class QProgressBar;
@@ -23,13 +24,15 @@ public:
     void openFolder(const QString& folderPath);
 
 private:
+    static constexpr qint64 imageCacheBytes = 2048LL * 1024 * 1024;
+
     ThumbnailCache* m_coverThumbnails = nullptr;
-    ThumbnailCache* m_gridThumbnails = nullptr;
+    PhotoImageCache* m_images = nullptr;
     GroupListModel* m_groupListModel = nullptr;
-    GroupPhotosModel* m_groupPhotosModel = nullptr;
     QListView* m_groupList = nullptr;
-    QListView* m_photoGrid = nullptr;
+    GroupView* m_groupView = nullptr;
     QLabel* m_statusLabel = nullptr;
+    QLabel* m_photoLabel = nullptr;
     QProgressBar* m_progressBar = nullptr;
     QFutureWatcher<FolderAnalysis> m_analysisWatcher;
     FolderAnalysis m_analysis;
@@ -37,11 +40,18 @@ private:
 
     void createViews();
     void createMenus();
+    void addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
+                           const std::function<void()>& handler);
     void chooseFolder();
     AnalysisCallbacks createAnalysisCallbacks();
     void showPhotos(const QList<PhotoRecord>& photos);
     void appendGroups(const QList<PhotoGroup>& groups);
     void showProgress(qsizetype processedPhotos, qsizetype totalPhotos);
     void finishAnalysis();
+    void selectGroup(int row);
+    void moveGroupSelection(int offset);
     void showGroup(const QModelIndex& current);
+    void prefetchNeighborGroups(int row);
+    void showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count);
+    QString describeExposure(const PhotoMetadata& metadata) const;
 };

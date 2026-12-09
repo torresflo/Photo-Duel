@@ -5,7 +5,7 @@
 #include "FolderScanner.h"
 #include "PerceptualHasher.h"
 #include "PhotoMetadataReader.h"
-#include "ThumbnailLoader.h"
+#include "PhotoImageLoader.h"
 
 #include <QFileInfo>
 #include <QtConcurrent>
@@ -106,7 +106,7 @@ void FolderAnalyzer::computeMissingHashes(QList<PhotoRecord>& photos, const QLis
 
 std::optional<quint64> FolderAnalyzer::computeHash(const PhotoRecord& photo) const
 {
-    const QImage image = ThumbnailLoader().load(photo, QSize(64, 64), ThumbnailLoader::Source::PreferEmbedded);
+    const QImage image = PhotoImageLoader().load(photo, QSize(64, 64), PhotoImageLoader::Source::PreferEmbedded);
     if (image.isNull())
         return std::nullopt;
     return PerceptualHasher().hash(image);

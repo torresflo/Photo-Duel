@@ -1,7 +1,7 @@
 #include "FolderAnalyzer.h"
 #include "GeoDistance.h"
 #include "PerceptualHasher.h"
-#include "ThumbnailLoader.h"
+#include "PhotoImageLoader.h"
 
 #include <QGuiApplication>
 #include <QPainter>
@@ -86,15 +86,17 @@ private:
 
     void printLargestGroups(QTextStream& output) const
     {
-        QList<PhotoGroup> largest = m_groups;
-        std::sort(largest.begin(), largest.end(), [](const PhotoGroup& first, const PhotoGroup& second) {
-            return first.photoIndexes.size() > second.photoIndexes.size();
+        QList<qsizetype> largest(m_groups.size());
+        std::iota(largest.begin(), largest.end(), 0);
+        std::sort(largest.begin(), largest.end(), [this](qsizetype first, qsizetype second) {
+            return m_groups[first].photoIndexes.size() > m_groups[second].photoIndexes.size();
         });
         output << "Largest groups:\n";
-        for (const PhotoGroup& group : largest.first(std::min<qsizetype>(10, largest.size()))) {
+        for (const qsizetype groupIndex : largest.first(std::min<qsizetype>(10, largest.size()))) {
+            const PhotoGroup& group = m_groups[groupIndex];
             const PhotoRecord& first = m_photos[group.photoIndexes.first()];
             const PhotoRecord& last = m_photos[group.photoIndexes.last()];
-            output << "  " << group.photoIndexes.size() << " photos over "
+            output << "  #" << groupIndex + 1 << ": " << group.photoIndexes.size() << " photos over "
                    << (last.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0 << " s from "
                    << QFileInfo(first.file.path).fileName() << "\n";
         }
@@ -106,7 +108,7 @@ private:
         if (sampleCount == 0)
             return;
         const qsizetype step = m_photos.size() / sampleCount;
-        const ThumbnailLoader loader;
+        const PhotoImageLoader loader;
         QElapsedTimer timer;
         qint64 embeddedNanoseconds = 0;
         qint64 decodedNanoseconds = 0;
@@ -214,7 +216,7 @@ public:
         QPainter painter(&sheet);
         painter.setPen(Qt::yellow);
         painter.setFont(QFont("Arial", 16, QFont::Bold));
-        const ThumbnailLoader loader;
+        const PhotoImageLoader loader;
         for (qsizetype row = 0; row < targetDistances.size(); ++row) {
             const QList<LinkedPair> pairs = pairsAtDistance(targetDistances[row], pairsPerRow);
             for (qsizetype column = 0; column < pairs.size(); ++column) {
@@ -223,10 +225,10 @@ public:
                                  QString::number(pairs[column].distance));
                 const QPoint firstImage = origin + QPoint(labelWidth, 0);
                 painter.drawImage(firstImage, loader.load(m_photos[pairs[column].previous], thumbnailSize,
-                                                          ThumbnailLoader::Source::PreferEmbedded));
+                                                          PhotoImageLoader::Source::PreferEmbedded));
                 painter.drawImage(firstImage + QPoint(thumbnailSize.width(), 0),
                                   loader.load(m_photos[pairs[column].next], thumbnailSize,
-                                              ThumbnailLoader::Source::PreferEmbedded));
+                                              PhotoImageLoader::Source::PreferEmbedded));
             }
         }
         painter.end();

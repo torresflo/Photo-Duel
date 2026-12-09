@@ -1,9 +1,9 @@
-#include "ThumbnailLoader.h"
+#include "PhotoImageLoader.h"
 
 #include <QTemporaryDir>
 #include <QTest>
 
-class ThumbnailLoaderTest : public QObject
+class PhotoImageLoaderTest : public QObject
 {
     Q_OBJECT
 
@@ -38,7 +38,7 @@ private slots:
         QFETCH(QSize, expectedSize);
         QFETCH(QPoint, redPixel);
 
-        const QImage oriented = ThumbnailLoader().applyOrientation(twoColorImage(), orientation);
+        const QImage oriented = PhotoImageLoader().applyOrientation(twoColorImage(), orientation);
 
         QCOMPARE(oriented.size(), expectedSize);
         QCOMPARE(oriented.pixelColor(redPixel), QColor(Qt::red));
@@ -52,11 +52,11 @@ private slots:
         large.fill(Qt::darkGreen);
         QVERIFY(large.save(path, "JPG"));
 
-        const QImage thumbnail = ThumbnailLoader().decodeScaled(path, QSize(400, 400));
+        const QImage thumbnail = PhotoImageLoader().decodeScaled(path, QSize(400, 400));
 
         QCOMPARE(thumbnail.size(), QSize(400, 300));
     }
 };
 
-QTEST_GUILESS_MAIN(ThumbnailLoaderTest)
-#include "ThumbnailLoaderTest.moc"
+QTEST_GUILESS_MAIN(PhotoImageLoaderTest)
+#include "PhotoImageLoaderTest.moc"

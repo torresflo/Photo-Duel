@@ -16,4 +16,10 @@ struct PhotoRecord
         return metadata.captureTime ? metadata.captureTime->toMSecsSinceEpoch()
                                     : file.lastModified.toMSecsSinceEpoch();
     }
+
+    QSize orientedPixelSize() const
+    {
+        const bool isQuarterTurned = metadata.orientation >= 5;
+        return isQuarterTurned ? metadata.pixelSize.transposed() : metadata.pixelSize;
+    }
 };

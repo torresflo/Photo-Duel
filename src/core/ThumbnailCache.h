@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PhotoRecord.h"
-#include "ThumbnailLoader.h"
+#include "PhotoImageLoader.h"
 
 #include <QCache>
 #include <QImage>
@@ -14,7 +14,7 @@ class ThumbnailCache : public QObject
     Q_OBJECT
 
 public:
-    ThumbnailCache(const QSize& boundingSize, ThumbnailLoader::Source source, qint64 maximumBytes,
+    ThumbnailCache(const QSize& boundingSize, PhotoImageLoader::Source source, qint64 maximumBytes,
                    QObject* parent = nullptr);
     ~ThumbnailCache() override;
 
@@ -27,7 +27,7 @@ signals:
 
 private:
     QSize m_boundingSize;
-    ThumbnailLoader::Source m_source;
+    PhotoImageLoader::Source m_source;
     QList<PhotoRecord> m_photos;
     QCache<qsizetype, QImage> m_images;
     QSet<qsizetype> m_pendingIndexes;

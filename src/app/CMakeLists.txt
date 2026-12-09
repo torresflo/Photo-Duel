@@ -1,8 +1,8 @@
 qt_add_executable(PhotoDuel WIN32
     GroupListModel.cpp
     GroupListModel.h
-    GroupPhotosModel.cpp
-    GroupPhotosModel.h
+    GroupView.cpp
+    GroupView.h
     main.cpp
     MainWindow.cpp
     MainWindow.h

@@ -1,6 +1,6 @@
 #include "ThumbnailCache.h"
 
-ThumbnailCache::ThumbnailCache(const QSize& boundingSize, ThumbnailLoader::Source source, qint64 maximumBytes,
+ThumbnailCache::ThumbnailCache(const QSize& boundingSize, PhotoImageLoader::Source source, qint64 maximumBytes,
                                QObject* parent)
     : QObject(parent)
     , m_boundingSize(boundingSize)
@@ -45,7 +45,7 @@ void ThumbnailCache::request(qsizetype photoIndex)
 
     m_threadPool.start([this, photo = m_photos[photoIndex], photoIndex, generation = m_generation,
                         boundingSize = m_boundingSize, source = m_source] {
-        const QImage image = ThumbnailLoader().load(photo, boundingSize, source);
+        const QImage image = PhotoImageLoader().load(photo, boundingSize, source);
         QMetaObject::invokeMethod(this, [this, generation, photoIndex, image] { store(generation, photoIndex, image); },
                                   Qt::QueuedConnection);
     });

@@ -1,6 +1,8 @@
 add_library(PhotoDuelCore STATIC
     AnalysisCache.cpp
     AnalysisCache.h
+    ComparisonGeometry.cpp
+    ComparisonGeometry.h
     DisjointSet.cpp
     DisjointSet.h
     ExactDuplicateFinder.cpp
@@ -20,14 +22,16 @@ add_library(PhotoDuelCore STATIC
     PerceptualHasher.h
     PhotoGrouper.cpp
     PhotoGrouper.h
+    PhotoImageCache.cpp
+    PhotoImageCache.h
+    PhotoImageLoader.cpp
+    PhotoImageLoader.h
     PhotoMetadata.h
     PhotoMetadataReader.cpp
     PhotoMetadataReader.h
     PhotoRecord.h
     ThumbnailCache.cpp
     ThumbnailCache.h
-    ThumbnailLoader.cpp
-    ThumbnailLoader.h
     TiffByteReader.cpp
     TiffByteReader.h
 )
