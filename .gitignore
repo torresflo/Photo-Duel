@@ -4,3 +4,7 @@
 .vscode/
 .idea/
 .photoduel/
+
+# MD files
+*.md
+!README.md
