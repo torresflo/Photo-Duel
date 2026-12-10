@@ -29,6 +29,8 @@ add_library(PhotoDuelCore STATIC
     GeoDistance.cpp
     GeoDistance.h
     GroupingParameters.h
+    GroupingSettings.cpp
+    GroupingSettings.h
     JpegHeaderReader.cpp
     JpegHeaderReader.h
     PerceptualHasher.cpp

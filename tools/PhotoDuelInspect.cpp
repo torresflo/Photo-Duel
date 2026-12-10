@@ -221,18 +221,21 @@ public:
             parameters.maximumColorDifferencePercent = threshold;
             output << " C" << threshold << "=" << describeGroups(parameters);
         }
-        output << "\nGroups with one rule removed:";
-        GroupingParameters withoutOrientation;
-        withoutOrientation.splitsOrientations = false;
-        GroupingParameters withoutCamera;
-        withoutCamera.splitsCamerasAndLenses = false;
-        GroupingParameters withoutZoom;
-        withoutZoom.maximumZoomRatio = 1000.0;
-        GroupingParameters withoutColor;
-        withoutColor.maximumColorDifferencePercent = 100;
-        output << " all rules=" << describeGroups(GroupingParameters{})
-               << " orientation=" << describeGroups(withoutOrientation) << " camera=" << describeGroups(withoutCamera)
-               << " zoom=" << describeGroups(withoutZoom) << " color=" << describeGroups(withoutColor);
+        output << "\nGroups with one rule removed: all rules=" << describeGroups(GroupingParameters{});
+        const QList<std::pair<const char*, bool GroupingParameters::*>> switches{
+            {"window", &GroupingParameters::comparesWholeTimeWindow},
+            {"distance", &GroupingParameters::splitsByDistance},
+            {"zoom", &GroupingParameters::splitsByZoom},
+            {"orientation", &GroupingParameters::splitsByOrientation},
+            {"camera", &GroupingParameters::splitsByCamera},
+            {"lens", &GroupingParameters::splitsByLens},
+            {"shape", &GroupingParameters::splitsByHashDistance},
+            {"color", &GroupingParameters::splitsByColorDifference}};
+        for (const auto& [name, enabled] : switches) {
+            GroupingParameters parameters;
+            parameters.*enabled = false;
+            output << " " << name << "=" << describeGroups(parameters);
+        }
         output << "\nGroups by time gap T (default H):";
         for (const qint64 seconds : {3, 5, 7, 10, 15}) {
             GroupingParameters parameters;
@@ -325,8 +328,8 @@ private:
     QList<LinkedPair> collectLinkedPairs() const
     {
         GroupingParameters metadataOnly;
-        metadataOnly.maximumHashDistance = 64;
-        metadataOnly.maximumColorDifferencePercent = 100;
+        metadataOnly.splitsByHashDistance = false;
+        metadataOnly.splitsByColorDifference = false;
         const PhotoMatcher matcher(metadataOnly);
         QList<qsizetype> order(m_photos.size());
         std::iota(order.begin(), order.end(), 0);

@@ -7,6 +7,7 @@
 
 class QCheckBox;
 class QGridLayout;
+class QGroupBox;
 class QLabel;
 class QSlider;
 
@@ -25,30 +26,43 @@ signals:
     void parametersChanged(const GroupingParameters& parameters);
 
 private:
+    struct ThresholdControl
+    {
+        QCheckBox* toggle = nullptr;
+        QSlider* slider = nullptr;
+    };
+
     static constexpr int settleMilliseconds = 120;
     static constexpr int metersPerStep = 10;
     static constexpr int hashDistancePerStep = 2;
     static constexpr int colorPercentPerStep = 5;
     static constexpr double zoomStepsPerUnit = 10.0;
-    static constexpr int sliderMinimumWidth = 320;
+    static constexpr int sliderMinimumWidth = 260;
 
-    QSlider* m_timeGapSlider = nullptr;
-    QSlider* m_distanceSlider = nullptr;
-    QSlider* m_hashDistanceSlider = nullptr;
-    QSlider* m_colorDifferenceSlider = nullptr;
-    QSlider* m_zoomRatioSlider = nullptr;
     QLabel* m_timeGapLabel = nullptr;
-    QLabel* m_distanceLabel = nullptr;
-    QLabel* m_hashDistanceLabel = nullptr;
-    QLabel* m_colorDifferenceLabel = nullptr;
-    QLabel* m_zoomRatioLabel = nullptr;
-    QCheckBox* m_orientationCheckBox = nullptr;
+    QSlider* m_timeGapSlider = nullptr;
+    QCheckBox* m_wholeTimeWindowCheckBox = nullptr;
+    ThresholdControl m_distance;
+    ThresholdControl m_zoomRatio;
+    ThresholdControl m_orientation;
     QCheckBox* m_cameraCheckBox = nullptr;
+    QCheckBox* m_lensCheckBox = nullptr;
+    ThresholdControl m_hashDistance;
+    ThresholdControl m_colorDifference;
+    QCheckBox* m_exactDuplicatesCheckBox = nullptr;
     QTimer m_settleTimer;
+    bool m_isSettingParameters = false;
 
-    QSlider* addSlider(QGridLayout* layout, int row, int minimum, int maximum, QLabel*& valueLabel);
+    QGroupBox* createTimeGroup();
+    QGroupBox* createShootingGroup();
+    QGroupBox* createAppearanceGroup();
+    QGroupBox* createExactCopiesGroup();
+    QSlider* addSlider(QGridLayout* layout, int row, QWidget* caption, int minimum, int maximum);
+    ThresholdControl addThreshold(QGridLayout* layout, int row, int minimum, int maximum);
     QCheckBox* addCheckBox(QGridLayout* layout, int row, const QString& text);
+    int captionWidth() const;
     void restoreDefaults();
-    void updateLabels();
+    void updateCaptions();
+    void updateEnabledSliders();
     void onControlChanged();
 };

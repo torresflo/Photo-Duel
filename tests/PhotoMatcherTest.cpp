@@ -61,12 +61,23 @@ private slots:
     {
         QVERIFY(!matches(photo(QSize(3000, 3000)), photo(QSize(4000, 3000))));
         QVERIFY(matches(photo(QSize(3000, 3000)), photo(QSize(3050, 3000))));
+        QVERIFY(matches(photo(QSize(3000, 3000)), photo(QSize(3000, 3050))));
+    }
+
+    void usesSquareTolerance()
+    {
+        GroupingParameters parameters;
+        parameters.squareTolerancePercent = 0;
+        QVERIFY(!matches(photo(QSize(3000, 3000)), photo(QSize(3050, 3000)), parameters));
+        parameters.squareTolerancePercent = 20;
+        QVERIFY(matches(photo(QSize(3000, 3000)), photo(QSize(3500, 3000)), parameters));
+        QVERIFY(!matches(photo(QSize(3000, 3000)), photo(QSize(4000, 3000)), parameters));
     }
 
     void ignoresOrientationWhenDisabledOrUnknown()
     {
         GroupingParameters parameters;
-        parameters.splitsOrientations = false;
+        parameters.splitsByOrientation = false;
         QVERIFY(matches(photo(QSize(4080, 3072)), photo(QSize(3072, 4080)), parameters));
         QVERIFY(matches(photo(QSize()), photo(QSize(3072, 4080))));
     }
@@ -80,9 +91,15 @@ private slots:
         QVERIFY(!matches(photo(), otherCamera));
         QVERIFY(!matches(photo(), otherLens));
 
-        GroupingParameters parameters;
-        parameters.splitsCamerasAndLenses = false;
-        QVERIFY(matches(photo(), otherLens, parameters));
+        GroupingParameters withoutCamera;
+        withoutCamera.splitsByCamera = false;
+        QVERIFY(matches(photo(), otherCamera, withoutCamera));
+        QVERIFY(!matches(photo(), otherLens, withoutCamera));
+
+        GroupingParameters withoutLens;
+        withoutLens.splitsByLens = false;
+        QVERIFY(matches(photo(), otherLens, withoutLens));
+        QVERIFY(!matches(photo(), otherCamera, withoutLens));
     }
 
     void ignoresMissingLens()
@@ -112,6 +129,13 @@ private slots:
         QVERIFY(matches(zoomed(24, 1.0), zoomed(48, 1.0), parameters));
     }
 
+    void ignoresZoomWhenDisabled()
+    {
+        GroupingParameters parameters;
+        parameters.splitsByZoom = false;
+        QVERIFY(matches(zoomed(24, 1.0), zoomed(117, 1.0), parameters));
+    }
+
     void comparesRealFocalLengthsOnlyOnTheSameCamera()
     {
         PhotoRecord wide = photo();
@@ -122,7 +146,7 @@ private slots:
 
         tele.metadata.cameraModel = "Other";
         GroupingParameters parameters;
-        parameters.splitsCamerasAndLenses = false;
+        parameters.splitsByCamera = false;
         QVERIFY(matches(wide, tele, parameters));
     }
 
@@ -131,6 +155,10 @@ private slots:
         QVERIFY(matches(colored(QColor(220, 20, 20)), colored(QColor(220, 30, 20))));
         QVERIFY(!matches(colored(QColor(220, 20, 20)), colored(QColor(20, 20, 220))));
         QVERIFY(matches(colored(QColor(220, 20, 20)), photo()));
+
+        GroupingParameters parameters;
+        parameters.splitsByColorDifference = false;
+        QVERIFY(matches(colored(QColor(220, 20, 20)), colored(QColor(20, 20, 220)), parameters));
     }
 
     void splitsDifferentStructure()
@@ -140,6 +168,10 @@ private slots:
         PhotoRecord second = photo();
         second.perceptualHash = ~quint64(0);
         QVERIFY(!matches(first, second));
+
+        GroupingParameters parameters;
+        parameters.splitsByHashDistance = false;
+        QVERIFY(matches(first, second, parameters));
     }
 
     void splitsDistantPositions()
@@ -149,6 +181,10 @@ private slots:
         PhotoRecord farAway = photo();
         farAway.metadata.position = GeoPosition{35.001, 135.0};
         QVERIFY(!matches(here, farAway));
+
+        GroupingParameters parameters;
+        parameters.splitsByDistance = false;
+        QVERIFY(matches(here, farAway, parameters));
     }
 };
 

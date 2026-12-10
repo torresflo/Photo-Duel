@@ -9,7 +9,8 @@ class PhotoGrouperTest : public QObject
 
 private:
     const QDateTime m_origin = QDateTime(QDate(2026, 9, 18), QTime(12, 0), QTimeZone::UTC);
-    const GroupingParameters m_parameters{3000, 30.0, 12};
+    const GroupingParameters m_parameters{
+        .maximumTimeGapMilliseconds = 3000, .maximumDistanceMeters = 30.0, .maximumHashDistance = 12};
 
     PhotoRecord photoAt(qint64 milliseconds, std::optional<GeoPosition> position = std::nullopt) const
     {
@@ -36,8 +37,14 @@ private:
     QList<QList<qsizetype>> groupIndexes(const QList<PhotoRecord>& photos,
                                          const QList<QList<qsizetype>>& exactDuplicates = {}) const
     {
+        return groupIndexes(m_parameters, photos, exactDuplicates);
+    }
+
+    QList<QList<qsizetype>> groupIndexes(const GroupingParameters& parameters, const QList<PhotoRecord>& photos,
+                                         const QList<QList<qsizetype>>& exactDuplicates = {}) const
+    {
         QList<QList<qsizetype>> result;
-        for (const PhotoGroup& group : PhotoGrouper(m_parameters).group(photos, exactDuplicates))
+        for (const PhotoGroup& group : PhotoGrouper(parameters).group(photos, exactDuplicates))
             result.append(group.photoIndexes);
         return result;
     }
@@ -81,6 +88,14 @@ private slots:
         QCOMPARE(groupIndexes(photos, {{0, 2}}), (QList<QList<qsizetype>>{{0, 2}}));
     }
 
+    void ignoresExactDuplicatesWhenDisabled()
+    {
+        GroupingParameters parameters = m_parameters;
+        parameters.groupsExactDuplicates = false;
+        const QList<PhotoRecord> photos{photoAt(0), photoAt(100000), photoAt(500000)};
+        QVERIFY(groupIndexes(parameters, photos, {{0, 2}}).isEmpty());
+    }
+
     void splitsWhenPhotosLookDifferent()
     {
         const quint64 scene = 0x00FF00FF00FF00FFULL;
@@ -99,6 +114,17 @@ private slots:
                                         photoShaped(1000, landscape), photoShaped(1500, portrait),
                                         photoShaped(2000, landscape)};
         QCOMPARE(groupIndexes(photos), (QList<QList<qsizetype>>{{0, 2, 4}, {1, 3}}));
+    }
+
+    void comparesOnlyPreviousPhotoWhenWindowDisabled()
+    {
+        GroupingParameters parameters = m_parameters;
+        parameters.comparesWholeTimeWindow = false;
+        const QSize landscape(4000, 3000);
+        const QSize portrait(3000, 4000);
+        const QList<PhotoRecord> photos{photoShaped(0, landscape), photoShaped(500, portrait),
+                                        photoShaped(1000, landscape), photoShaped(1500, landscape)};
+        QCOMPARE(groupIndexes(parameters, photos), (QList<QList<qsizetype>>{{2, 3}}));
     }
 
     void linksOnlyWithinTimeGap()

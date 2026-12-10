@@ -28,7 +28,8 @@ QList<PhotoGroup> PhotoGrouper::group(const QList<PhotoRecord>& photos, const QL
     const QList<qsizetype> order = chronologicalOrder(photos, photoIndexes);
     DisjointSet components(photos.size());
     linkMatchingPhotos(components, photos, order);
-    uniteExactDuplicates(components, photoIndexes, exactDuplicates);
+    if (m_parameters.groupsExactDuplicates)
+        uniteExactDuplicates(components, photoIndexes, exactDuplicates);
     return collectGroups(components, order);
 }
 
@@ -44,7 +45,7 @@ QList<qsizetype> PhotoGrouper::chronologicalOrder(const QList<PhotoRecord>& phot
 void PhotoGrouper::linkMatchingPhotos(DisjointSet& components, const QList<PhotoRecord>& photos,
                                       const QList<qsizetype>& order) const
 {
-    // Every earlier photo within the time gap is compared, not only the previous one, so that
+    // Comparing every earlier photo within the time gap, not only the previous one, lets
     // interleaved series (portrait / landscape, wide / tele) still form their own groups.
     const PhotoMatcher matcher(m_parameters);
     qsizetype windowStart = 0;
@@ -52,6 +53,8 @@ void PhotoGrouper::linkMatchingPhotos(DisjointSet& components, const QList<Photo
         const qsizetype later = order[position];
         while (!isWithinTimeGap(photos[order[windowStart]], photos[later]))
             ++windowStart;
+        if (!m_parameters.comparesWholeTimeWindow)
+            windowStart = std::max(windowStart, position - 1);
         for (qsizetype earlierPosition = position - 1; earlierPosition >= windowStart; --earlierPosition) {
             const qsizetype earlier = order[earlierPosition];
             if (components.find(earlier) != components.find(later) && matcher.matches(photos[earlier], photos[later]))
