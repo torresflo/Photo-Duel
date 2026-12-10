@@ -71,7 +71,7 @@ QList<ShortcutDialog::Entry> ShortcutDialog::entries(const QList<QAction*>& acti
     for (const QAction* action : actions) {
         if (const QMenu* submenu = action->menu()) {
             const QList<QAction*> subactions = submenu->actions();
-            if (!subactions.isEmpty())
+            if (!subactions.isEmpty() && !subactions.first()->shortcut().isEmpty())
                 result.append(Entry{cleanText(action->text()),
                                     QString("%1–%2").arg(subactions.first()->shortcut().toString(QKeySequence::NativeText),
                                                          subactions.last()->shortcut().toString(QKeySequence::NativeText))});

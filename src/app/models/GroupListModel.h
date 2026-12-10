@@ -4,8 +4,8 @@
 #include "analysis/PhotoRecord.h"
 
 #include <QAbstractListModel>
+#include <QDateTime>
 #include <QHash>
-#include <QPixmap>
 
 class CullingSession;
 class ThumbnailCache;
@@ -15,7 +15,17 @@ class GroupListModel : public QAbstractListModel
     Q_OBJECT
 
 public:
-    static constexpr QSize coverSize{96, 72};
+    enum Role
+    {
+        CoverRole = Qt::UserRole + 1,
+        GroupNumberRole,
+        PhotoCountRole,
+        KeptCountRole,
+        RejectedCountRole,
+        IsDoneRole,
+        StartTimeRole,
+        SpanSecondsRole,
+    };
 
     GroupListModel(ThumbnailCache& thumbnails, const CullingSession& session, QObject* parent = nullptr);
 
@@ -36,9 +46,9 @@ private:
     QList<PhotoGroup> m_groups;
     QHash<qsizetype, int> m_rowByPhoto;
 
+    QDateTime startTime(const PhotoGroup& group) const;
+    double spanSeconds(const PhotoGroup& group) const;
     QString describe(const PhotoGroup& group, int row) const;
-    QString describeDecisions(const PhotoGroup& group) const;
-    QPixmap coverPixmap(const QImage& thumbnail) const;
     void refreshCover(qsizetype photoIndex);
     void refreshDecisions(const QList<qsizetype>& photoIndexes);
 };

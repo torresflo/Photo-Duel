@@ -1,0 +1,232 @@
+QMainWindow, QDialog {
+    background: @window;
+}
+
+QMenuBar {
+    background: @raised;
+    padding: 2px 4px;
+}
+
+QMenuBar::item {
+    padding: 4px 10px;
+    border-radius: 4px;
+}
+
+QMenuBar::item:selected {
+    background: @border;
+}
+
+QMenu {
+    background: @raised;
+    border: 1px solid @border;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 5px 24px 5px 12px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background: @accent;
+    color: @accentText;
+}
+
+QMenu::item:disabled {
+    color: @disabledText;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: @border;
+    margin: 4px 8px;
+}
+
+QToolTip {
+    background: @raised;
+    color: @text;
+    border: 1px solid @border;
+    padding: 4px 6px;
+}
+
+QStatusBar {
+    background: @raised;
+    border-top: 1px solid @border;
+    color: @mutedText;
+}
+
+QStatusBar::item {
+    border: none;
+}
+
+QSplitter::handle {
+    background: @border;
+}
+
+QListView {
+    background: @window;
+    border: none;
+    outline: 0;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+}
+
+QScrollBar::handle {
+    background: @border;
+    border-radius: 3px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 32px;
+}
+
+QScrollBar::handle:horizontal {
+    min-width: 32px;
+}
+
+QScrollBar::handle:hover, QScrollBar::handle:pressed {
+    background: @mutedText;
+}
+
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: none;
+}
+
+SegmentedControl {
+    background: @base;
+    border: 1px solid @border;
+    border-radius: 7px;
+}
+
+SegmentedControl QPushButton {
+    background: transparent;
+    color: @mutedText;
+    border: none;
+    border-radius: 5px;
+    padding: 4px 6px;
+}
+
+SegmentedControl QPushButton:hover {
+    color: @text;
+}
+
+SegmentedControl QPushButton:checked {
+    background: @accent;
+    color: @accentText;
+    font-weight: 600;
+}
+
+QPushButton {
+    background: @raised;
+    color: @text;
+    border: 1px solid @border;
+    border-radius: 6px;
+    padding: 6px 14px;
+}
+
+QPushButton:hover {
+    border-color: @accent;
+}
+
+QPushButton:pressed {
+    background: @border;
+}
+
+QPushButton:disabled {
+    color: @disabledText;
+    border-color: @border;
+}
+
+QPushButton[primary="true"] {
+    background: @accent;
+    color: @accentText;
+    border: 1px solid @accent;
+    font-weight: 600;
+}
+
+QPushButton[primary="true"]:hover {
+    background: @accentHover;
+    border-color: @accentHover;
+}
+
+QPushButton[primary="true"]:disabled {
+    background: @raised;
+    color: @disabledText;
+    border-color: @border;
+    font-weight: normal;
+}
+
+QProgressBar {
+    background: @border;
+    border: none;
+    border-radius: 2px;
+}
+
+QProgressBar::chunk {
+    background: @accent;
+    border-radius: 2px;
+}
+
+HeaderBar {
+    background: @raised;
+    border-bottom: 1px solid @border;
+}
+
+HeaderBar #FolderLabel {
+    font-size: 11pt;
+    font-weight: 600;
+}
+
+HeaderBar #StatusLabel, HeaderBar #GroupProgressLabel {
+    color: @mutedText;
+}
+
+HeaderBar #KeptLabel {
+    color: @keepText;
+    font-weight: 600;
+}
+
+HeaderBar #RejectedLabel {
+    color: @rejectText;
+    font-weight: 600;
+}
+
+HeaderBar #AnalysisProgressBar, HeaderBar #AnalysisProgressBar::chunk {
+    border-radius: 0;
+}
+
+Toast {
+    background: rgba(24, 24, 24, 235);
+    color: white;
+    border: 1px solid rgba(255, 255, 255, 40);
+    border-radius: 8px;
+    padding: 8px 16px;
+}
+
+EmptyStateView {
+    background: @window;
+}
+
+EmptyStateView #TitleLabel {
+    font-size: 16pt;
+    font-weight: 600;
+}
+
+EmptyStateView #TextLabel {
+    color: @mutedText;
+    font-size: 10pt;
+}

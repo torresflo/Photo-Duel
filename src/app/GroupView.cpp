@@ -2,6 +2,8 @@
 
 #include "culling/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
+#include "theme/Theme.h"
+#include "widgets/TileOverlayPainter.h"
 
 #include <QFileInfo>
 #include <QMouseEvent>
@@ -20,16 +22,30 @@ GroupView::GroupView(PhotoImageCache& images, const CullingSession& session, QWi
     setMinimumSize(200, 150);
     connect(&m_images, &PhotoImageCache::imageReady, this, &GroupView::onImageReady);
     connect(&m_session, &CullingSession::decisionsChanged, this, &GroupView::onDecisionsChanged);
+
+    m_decisionAnimation.setDuration(decisionAnimationMilliseconds);
+    m_decisionAnimation.setStartValue(0.0);
+    m_decisionAnimation.setEndValue(1.0);
+    m_decisionAnimation.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_decisionAnimation, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+
+    m_transitionAnimation.setDuration(transitionMilliseconds);
+    m_transitionAnimation.setStartValue(1.0);
+    m_transitionAnimation.setEndValue(0.0);
+    connect(&m_transitionAnimation, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    connect(&m_transitionAnimation, &QVariantAnimation::finished, this, [this] { m_previousFrame = QPixmap(); });
 }
 
 void GroupView::setPhotos(const QList<PhotoRecord>* photos)
 {
     m_photos = photos;
+    m_photoIndexes.clear();
     setGroup(PhotoGroup{});
 }
 
 void GroupView::setGroup(const PhotoGroup& group)
 {
+    startTransition();
     m_photoIndexes = m_photos ? group.photoIndexes : QList<qsizetype>();
     m_currentPosition = 0;
     m_zoom = ZoomState{};
@@ -43,7 +59,7 @@ void GroupView::setGroup(const PhotoGroup& group)
 
 ImageLevel GroupView::levelForGroupSize(qsizetype photoCount) const
 {
-    const QList<QRect> grid = ComparisonGeometry::tileRects(photoCount, rect(), defaultAspectRatio, tileSpacing);
+    const QList<QRect> grid = ComparisonGeometry::tileRects(photoCount, tileArea(), defaultAspectRatio, tileSpacing);
     if (grid.isEmpty())
         return ImageLevel::Thumbnail;
     const QRectF fitted = ComparisonGeometry::fittedRect(grid.first(), QSizeF(defaultAspectRatio, 1.0));
@@ -102,6 +118,12 @@ void GroupView::toggleActualSize()
     zoomAt(anchor, ComparisonGeometry::actualSizeZoom(tile.bounds, imageSize(tile.photoIndex), devicePixelRatioF()));
 }
 
+void GroupView::setOverlaysVisible(bool visible)
+{
+    m_showsOverlays = visible;
+    update();
+}
+
 void GroupView::resetZoom()
 {
     m_zoom = ZoomState{};
@@ -113,10 +135,11 @@ void GroupView::resetZoom()
 void GroupView::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(28, 28, 28));
+    painter.fillRect(rect(), palette().color(QPalette::Window));
     const QList<Tile> visibleTiles = tiles();
     for (const Tile& tile : visibleTiles)
         paintTile(painter, tile, visibleTiles.size());
+    paintTransition(painter);
 }
 
 void GroupView::resizeEvent(QResizeEvent*)
@@ -175,10 +198,16 @@ QList<GroupView::Tile> GroupView::tiles() const
 
     const QSizeF firstSize = imageSize(m_photoIndexes.first());
     const double aspectRatio = firstSize.width() / firstSize.height();
-    const QList<QRect> bounds = ComparisonGeometry::tileRects(m_photoIndexes.size(), rect(), aspectRatio, tileSpacing);
+    const QList<QRect> bounds = ComparisonGeometry::tileRects(m_photoIndexes.size(), tileArea(), aspectRatio, tileSpacing);
     for (qsizetype position = 0; position < bounds.size(); ++position)
         result.append(Tile{position, m_photoIndexes[position], bounds[position]});
     return result;
+}
+
+QRect GroupView::tileArea() const
+{
+    // Leaves room around the edge tiles for the selection outline drawn outside the photo.
+    return rect().adjusted(tileMargin, tileMargin, -tileMargin, -tileMargin);
 }
 
 std::optional<GroupView::Tile> GroupView::tileAt(const QPoint& point) const
@@ -278,51 +307,116 @@ void GroupView::onImageReady(qsizetype photoIndex)
 
 void GroupView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
 {
+    m_animatedPhotos.clear();
     for (const qsizetype photoIndex : photoIndexes) {
-        if (m_photoIndexes.contains(photoIndex)) {
-            update();
-            return;
-        }
+        if (m_photoIndexes.contains(photoIndex))
+            m_animatedPhotos.append(photoIndex);
     }
+    if (m_animatedPhotos.isEmpty())
+        return;
+    m_decisionAnimation.stop();
+    m_decisionAnimation.start();
+    update();
+}
+
+void GroupView::startTransition()
+{
+    if (!isVisible() || m_photoIndexes.isEmpty())
+        return;
+    // The previous group fades out over the new one, which also hides its images loading.
+    m_previousFrame = grab();
+    m_transitionAnimation.stop();
+    m_transitionAnimation.start();
 }
 
 void GroupView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount)
 {
     const Decision decision = m_session.decision(tile.photoIndex);
     paintImage(painter, tile, tileCount);
-    paintDecision(painter, tile, decision);
-    paintCaption(painter, tile, decision);
-    if (tile.position == m_currentPosition && !m_singleMode)
-        paintFrame(painter, tile, palette().highlight().color(), 1.5);
-}
-
-void GroupView::paintDecision(QPainter& painter, const Tile& tile, Decision decision) const
-{
-    if (decision == Decision::Undecided)
-        return;
-    if (decision == Decision::Reject && !m_singleMode)
-        painter.fillRect(tile.bounds, QColor(0, 0, 0, 140));
-    paintFrame(painter, tile, decisionColor(decision), 4.5);
-}
-
-void GroupView::paintFrame(QPainter& painter, const Tile& tile, const QColor& color, double inset) const
-{
-    painter.setPen(QPen(color, 3));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRect(QRectF(tile.bounds).adjusted(inset, inset, -inset, -inset));
-}
-
-QColor GroupView::decisionColor(Decision decision)
-{
-    switch (decision) {
-    case Decision::Keep:
-        return QColor(46, 160, 67);
-    case Decision::Reject:
-        return QColor(210, 50, 50);
-    case Decision::Undecided:
-        break;
+    const QRect imageRect = visibleImageRect(tile);
+    if (decision == Decision::Reject && !m_singleMode) {
+        QColor fade = palette().color(QPalette::Window);
+        fade.setAlpha(rejectedFadeAlpha);
+        painter.fillRect(imageRect, fade);
     }
-    return QColor(0, 0, 0, 160);
+    if (decision == Decision::Keep)
+        paintKeptBorder(painter, imageRect);
+    if (tile.position == m_currentPosition && !m_singleMode)
+        paintSelection(painter, imageRect);
+    if (m_showsOverlays)
+        TileOverlayPainter(painter).paint(imageRect, overlay(tile, decision));
+}
+
+QRect GroupView::visibleImageRect(const Tile& tile) const
+{
+    const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
+    return (display & QRectF(tile.bounds)).toRect();
+}
+
+void GroupView::paintSelection(QPainter& painter, const QRect& imageRect) const
+{
+    const double outset = selectionGap + selectionWidth / 2.0;
+    paintOutline(painter, QRectF(imageRect).adjusted(-outset, -outset, outset, outset), palette().color(QPalette::Highlight),
+                 selectionWidth);
+}
+
+void GroupView::paintKeptBorder(QPainter& painter, const QRect& imageRect) const
+{
+    const double inset = keptBorderWidth / 2.0;
+    paintOutline(painter, QRectF(imageRect).adjusted(inset, inset, -inset, -inset), Theme::keepColor(), keptBorderWidth);
+}
+
+void GroupView::paintOutline(QPainter& painter, const QRectF& rect, const QColor& color, double width) const
+{
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(color, width));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(rect, outlineRadius, outlineRadius);
+    painter.restore();
+}
+
+TileOverlay GroupView::overlay(const Tile& tile, Decision decision) const
+{
+    const PhotoRecord& photo = (*m_photos)[tile.photoIndex];
+    const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
+    TileOverlay overlay;
+    if (tile.position < numberedPhotoCount)
+        overlay.shortcutNumber = static_cast<int>(tile.position) + 1;
+    overlay.isSuggested = BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes) == tile.photoIndex;
+    overlay.decision = decision;
+    overlay.decisionScale = decisionScale(tile.photoIndex);
+    overlay.fileName = QFileInfo(photo.file.path).fileName();
+    overlay.offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
+    overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(*m_photos, m_photoIndexes, tile.photoIndex);
+    overlay.zoomPercent = zoomPercent(tile);
+    return overlay;
+}
+
+double GroupView::decisionScale(qsizetype photoIndex) const
+{
+    if (m_decisionAnimation.state() != QAbstractAnimation::Running || !m_animatedPhotos.contains(photoIndex))
+        return 1.0;
+    return 1.0 + decisionPopScale * (1.0 - m_decisionAnimation.currentValue().toDouble());
+}
+
+std::optional<int> GroupView::zoomPercent(const Tile& tile) const
+{
+    if (m_zoom.isFitted())
+        return std::nullopt;
+    const QSizeF size = imageSize(tile.photoIndex);
+    const QRectF display = ComparisonGeometry::displayRect(tile.bounds, size, m_zoom);
+    return qRound(display.width() * devicePixelRatioF() / size.width() * 100);
+}
+
+void GroupView::paintTransition(QPainter& painter) const
+{
+    if (m_previousFrame.isNull() || m_transitionAnimation.state() != QAbstractAnimation::Running)
+        return;
+    painter.save();
+    painter.setOpacity(m_transitionAnimation.currentValue().toDouble());
+    painter.drawPixmap(0, 0, m_previousFrame);
+    painter.restore();
 }
 
 void GroupView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount)
@@ -347,48 +441,6 @@ void GroupView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCo
         painter.drawImage(visible, source, sourceRect);
     }
     painter.restore();
-}
-
-void GroupView::paintCaption(QPainter& painter, const Tile& tile, Decision decision) const
-{
-    const PhotoRecord& photo = (*m_photos)[tile.photoIndex];
-    const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
-    const double offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
-    const QString number = tile.position < 9 ? QString("%1  ").arg(tile.position + 1) : QString();
-    const QString symbol = decision == Decision::Keep ? "✔ " : decision == Decision::Reject ? "✖ " : "";
-    const QString fullText = QString("%1%2%3%4  +%5 s%6")
-                                 .arg(symbol, number, suggestionMark(tile.photoIndex), QFileInfo(photo.file.path).fileName())
-                                 .arg(offsetSeconds, 0, 'f', 2)
-                                 .arg(describeSharpness(tile.photoIndex));
-
-    const QFontMetrics metrics(painter.font());
-    const int padding = 8;
-    const QString text = metrics.elidedText(fullText, Qt::ElideMiddle, tile.bounds.width() - 4 * padding);
-    if (text.isEmpty())
-        return;
-    const QRect textRect = metrics.boundingRect(text).adjusted(-padding, -padding / 2, padding, padding / 2);
-    const QRect captionRect(tile.bounds.left() + padding, tile.bounds.bottom() - textRect.height() - padding,
-                            textRect.width(), textRect.height());
-    QPainterPath background;
-    background.addRoundedRect(captionRect, 4, 4);
-    painter.save();
-    painter.setClipRect(tile.bounds);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillPath(background, decisionColor(decision));
-    painter.setPen(Qt::white);
-    painter.drawText(captionRect, Qt::AlignCenter, text);
-    painter.restore();
-}
-
-QString GroupView::suggestionMark(qsizetype photoIndex) const
-{
-    return BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes) == photoIndex ? "★ " : "";
-}
-
-QString GroupView::describeSharpness(qsizetype photoIndex) const
-{
-    const std::optional<double> relative = BestPhotoPicker::relativeSharpness(*m_photos, m_photoIndexes, photoIndex);
-    return relative ? QString("  %1%").arg(qRound(*relative * 100)) : QString();
 }
 
 QImage GroupView::fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size)

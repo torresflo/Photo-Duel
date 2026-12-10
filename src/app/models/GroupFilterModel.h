@@ -21,7 +21,7 @@ public:
 
     Filter filter() const;
     void setFilter(Filter filter);
-    void refresh();
+    void refresh(int pinnedSourceRow);
     int sourceRow(int row) const;
     int rowForSourceRow(int sourceRow) const;
 
@@ -32,4 +32,7 @@ private:
     const GroupListModel& m_groups;
     const CullingSession& m_session;
     Filter m_filter = Filter::ToDo;
+    int m_pinnedSourceRow = -1;
+
+    void applyFilter(Filter filter, int pinnedSourceRow);
 };

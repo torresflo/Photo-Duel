@@ -6,11 +6,14 @@
 #include "loading/PhotoImageCache.h"
 
 #include <QHash>
+#include <QPixmap>
+#include <QVariantAnimation>
 #include <QWidget>
 
 #include <optional>
 
 class CullingSession;
+struct TileOverlay;
 
 class GroupView : public QWidget
 {
@@ -31,6 +34,7 @@ public:
     void toggleSingleMode();
     void toggleActualSize();
     void resetZoom();
+    void setOverlaysVisible(bool visible);
 
 signals:
     void currentPhotoChanged(qsizetype photoIndex, qsizetype position, qsizetype count);
@@ -58,10 +62,20 @@ private:
         QImage image;
     };
 
-    static constexpr int tileSpacing = 6;
+    static constexpr int tileSpacing = 12;
+    static constexpr int tileMargin = 8;
     static constexpr int maximumFullResolutionTiles = 9;
     static constexpr double wheelZoomStep = 1.25;
     static constexpr double defaultAspectRatio = 4.0 / 3.0;
+    static constexpr int numberedPhotoCount = 9;
+    static constexpr int rejectedFadeAlpha = 160;
+    static constexpr int selectionWidth = 3;
+    static constexpr int selectionGap = 2;
+    static constexpr int keptBorderWidth = 5;
+    static constexpr double outlineRadius = 4.0;
+    static constexpr int decisionAnimationMilliseconds = 100;
+    static constexpr int transitionMilliseconds = 80;
+    static constexpr double decisionPopScale = 0.4;
 
     PhotoImageCache& m_images;
     const CullingSession& m_session;
@@ -73,8 +87,14 @@ private:
     std::optional<Tile> m_dragTile;
     QPoint m_lastDragPosition;
     QHash<qsizetype, FittedImage> m_fittedImages;
+    bool m_showsOverlays = true;
+    QVariantAnimation m_decisionAnimation;
+    QList<qsizetype> m_animatedPhotos;
+    QVariantAnimation m_transitionAnimation;
+    QPixmap m_previousFrame;
 
     QList<Tile> tiles() const;
+    QRect tileArea() const;
     std::optional<Tile> tileAt(const QPoint& point) const;
     Tile currentTile() const;
     QSizeF imageSize(qsizetype photoIndex) const;
@@ -86,14 +106,17 @@ private:
     void updateCursor();
     void onImageReady(qsizetype photoIndex);
     void onDecisionsChanged(const QList<qsizetype>& photoIndexes);
+    void startTransition();
 
     void paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount);
     void paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount);
-    void paintDecision(QPainter& painter, const Tile& tile, Decision decision) const;
-    void paintFrame(QPainter& painter, const Tile& tile, const QColor& color, double inset) const;
-    void paintCaption(QPainter& painter, const Tile& tile, Decision decision) const;
-    QString suggestionMark(qsizetype photoIndex) const;
-    QString describeSharpness(qsizetype photoIndex) const;
-    static QColor decisionColor(Decision decision);
+    QRect visibleImageRect(const Tile& tile) const;
+    void paintSelection(QPainter& painter, const QRect& imageRect) const;
+    void paintKeptBorder(QPainter& painter, const QRect& imageRect) const;
+    void paintOutline(QPainter& painter, const QRectF& rect, const QColor& color, double width) const;
+    TileOverlay overlay(const Tile& tile, Decision decision) const;
+    double decisionScale(qsizetype photoIndex) const;
+    std::optional<int> zoomPercent(const Tile& tile) const;
+    void paintTransition(QPainter& painter) const;
     QImage fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size);
 };

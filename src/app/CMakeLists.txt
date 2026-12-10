@@ -12,6 +12,29 @@ qt_add_executable(PhotoDuel WIN32
     models/GroupFilterModel.h
     models/GroupListModel.cpp
     models/GroupListModel.h
+    theme/Theme.cpp
+    theme/Theme.h
+    widgets/ChipPainter.cpp
+    widgets/ChipPainter.h
+    widgets/EmptyStateView.cpp
+    widgets/EmptyStateView.h
+    widgets/GroupItemDelegate.cpp
+    widgets/GroupItemDelegate.h
+    widgets/HeaderBar.cpp
+    widgets/HeaderBar.h
+    widgets/SegmentedControl.cpp
+    widgets/SegmentedControl.h
+    widgets/ShortcutHintBar.cpp
+    widgets/ShortcutHintBar.h
+    widgets/TileOverlayPainter.cpp
+    widgets/TileOverlayPainter.h
+    widgets/Toast.cpp
+    widgets/Toast.h
+)
+
+qt_add_resources(PhotoDuel "theme"
+    PREFIX "/"
+    FILES theme/Theme.qss
 )
 
 target_include_directories(PhotoDuel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

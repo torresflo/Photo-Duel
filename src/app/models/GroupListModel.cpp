@@ -3,9 +3,7 @@
 #include "culling/CullingSession.h"
 #include "loading/ThumbnailCache.h"
 
-#include <QColor>
 #include <QSet>
-#include <QPixmap>
 
 GroupListModel::GroupListModel(ThumbnailCache& thumbnails, const CullingSession& session, QObject* parent)
     : QAbstractListModel(parent)
@@ -72,48 +70,46 @@ QVariant GroupListModel::data(const QModelIndex& index, int role) const
     if (!m_photos || !index.isValid() || index.row() >= m_groups.size())
         return {};
     const PhotoGroup& group = m_groups[index.row()];
-    if (role == Qt::DisplayRole)
+    switch (role) {
+    case Qt::DisplayRole:
         return describe(group, index.row());
-    if (role == Qt::DecorationRole)
-        return coverPixmap(m_thumbnails.thumbnail(group.photoIndexes.first()));
-    if (role == Qt::ForegroundRole && m_session.isDone(group))
-        return QColor(Qt::gray);
-    return {};
+    case CoverRole:
+        return m_thumbnails.thumbnail(group.photoIndexes.first());
+    case GroupNumberRole:
+        return index.row() + 1;
+    case PhotoCountRole:
+        return group.photoIndexes.size();
+    case KeptCountRole:
+        return m_session.count(group, Decision::Keep);
+    case RejectedCountRole:
+        return m_session.count(group, Decision::Reject);
+    case IsDoneRole:
+        return m_session.isDone(group);
+    case StartTimeRole:
+        return startTime(group);
+    case SpanSecondsRole:
+        return spanSeconds(group);
+    default:
+        return {};
+    }
 }
 
-QPixmap GroupListModel::coverPixmap(const QImage& thumbnail) const
+QDateTime GroupListModel::startTime(const PhotoGroup& group) const
 {
-    if (thumbnail.isNull()) {
-        QPixmap placeholder(coverSize);
-        placeholder.fill(Qt::lightGray);
-        return placeholder;
-    }
-    const QImage filled = thumbnail.scaled(coverSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-    const QRect centered(QPoint((filled.width() - coverSize.width()) / 2, (filled.height() - coverSize.height()) / 2),
-                         coverSize);
-    return QPixmap::fromImage(filled.copy(centered));
+    const PhotoRecord& first = (*m_photos)[group.photoIndexes.first()];
+    return first.metadata.captureTime.value_or(first.file.lastModified);
+}
+
+double GroupListModel::spanSeconds(const PhotoGroup& group) const
+{
+    const PhotoRecord& first = (*m_photos)[group.photoIndexes.first()];
+    const PhotoRecord& last = (*m_photos)[group.photoIndexes.last()];
+    return (last.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
 }
 
 QString GroupListModel::describe(const PhotoGroup& group, int row) const
 {
-    const PhotoRecord& first = (*m_photos)[group.photoIndexes.first()];
-    const PhotoRecord& last = (*m_photos)[group.photoIndexes.last()];
-    const QDateTime start = first.metadata.captureTime.value_or(first.file.lastModified);
-    const double spanSeconds = (last.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
-    return tr("#%1 · %2 photos%3\n%4 · %5 s")
-        .arg(row + 1)
-        .arg(group.photoIndexes.size())
-        .arg(describeDecisions(group), start.toString("yyyy-MM-dd HH:mm:ss"))
-        .arg(spanSeconds, 0, 'f', 1);
-}
-
-QString GroupListModel::describeDecisions(const PhotoGroup& group) const
-{
-    const qsizetype kept = m_session.count(group, Decision::Keep);
-    const qsizetype rejected = m_session.count(group, Decision::Reject);
-    if (kept == 0 && rejected == 0)
-        return {};
-    return QString(" · ✔%1 ✖%2").arg(kept).arg(rejected);
+    return tr("Group %1, %2 photos, %3").arg(row + 1).arg(group.photoIndexes.size()).arg(startTime(group).toString("yyyy-MM-dd HH:mm:ss"));
 }
 
 void GroupListModel::refreshCover(qsizetype photoIndex)
@@ -122,7 +118,7 @@ void GroupListModel::refreshCover(qsizetype photoIndex)
     if (row < 0)
         return;
     const QModelIndex changed = index(row);
-    emit dataChanged(changed, changed, {Qt::DecorationRole});
+    emit dataChanged(changed, changed, {CoverRole});
 }
 
 void GroupListModel::refreshDecisions(const QList<qsizetype>& photoIndexes)
@@ -133,6 +129,6 @@ void GroupListModel::refreshDecisions(const QList<qsizetype>& photoIndexes)
     rows.remove(-1);
     for (const int row : std::as_const(rows)) {
         const QModelIndex changed = index(row);
-        emit dataChanged(changed, changed, {Qt::DisplayRole, Qt::ForegroundRole});
+        emit dataChanged(changed, changed, {KeptCountRole, RejectedCountRole, IsDoneRole});
     }
 }

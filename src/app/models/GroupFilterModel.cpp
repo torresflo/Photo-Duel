@@ -11,6 +11,7 @@ GroupFilterModel::GroupFilterModel(GroupListModel& groups, const CullingSession&
     // Groups stay listed when decided, so the list does not jump while culling: filters apply on refresh().
     setDynamicSortFilter(false);
     setSourceModel(&groups);
+    connect(&groups, &QAbstractItemModel::modelAboutToBeReset, this, [this] { m_pinnedSourceRow = -1; });
 }
 
 GroupFilterModel::Filter GroupFilterModel::filter() const
@@ -20,14 +21,20 @@ GroupFilterModel::Filter GroupFilterModel::filter() const
 
 void GroupFilterModel::setFilter(Filter filter)
 {
-    beginFilterChange();
-    m_filter = filter;
-    endFilterChange(Direction::Rows);
+    applyFilter(filter, -1);
 }
 
-void GroupFilterModel::refresh()
+void GroupFilterModel::refresh(int pinnedSourceRow)
 {
-    setFilter(m_filter);
+    applyFilter(m_filter, pinnedSourceRow);
+}
+
+void GroupFilterModel::applyFilter(Filter filter, int pinnedSourceRow)
+{
+    beginFilterChange();
+    m_filter = filter;
+    m_pinnedSourceRow = pinnedSourceRow;
+    endFilterChange(Direction::Rows);
 }
 
 int GroupFilterModel::sourceRow(int row) const
@@ -42,7 +49,8 @@ int GroupFilterModel::rowForSourceRow(int sourceRow) const
 
 bool GroupFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex&) const
 {
-    if (m_filter == Filter::All)
+    // The pinned group is the one being looked at: it stays listed until another one is selected.
+    if (m_filter == Filter::All || sourceRow == m_pinnedSourceRow)
         return true;
     const bool done = m_session.isDone(m_groups.group(sourceRow));
     return m_filter == Filter::Done ? done : !done;

@@ -6,6 +6,7 @@
 #include "grouping/GroupingParameters.h"
 #include "trash/TrashOperation.h"
 #include "trash/TrashPlan.h"
+#include "theme/Theme.h"
 
 #include <QFutureWatcher>
 #include <QHash>
@@ -14,14 +15,19 @@
 #include <atomic>
 
 class CullingSession;
+class EmptyStateView;
 class GroupListModel;
 class GroupView;
+class HeaderBar;
 class PhotoImageCache;
-class QComboBox;
+class QActionGroup;
 class QLabel;
 class QListView;
-class QProgressBar;
+class SegmentedControl;
+class ShortcutHintBar;
+class Toast;
 class QSplitter;
+class QStackedWidget;
 class QUndoStack;
 class ThumbnailCache;
 
@@ -42,20 +48,36 @@ private:
     static constexpr qint64 imageCacheBytes = 2048LL * 1024 * 1024;
     static constexpr int numberedPhotoCount = 9;
 
+    Theme* m_theme = nullptr;
     ThumbnailCache* m_coverThumbnails = nullptr;
     PhotoImageCache* m_images = nullptr;
     CullingSession* m_session = nullptr;
     QUndoStack* m_undoStack = nullptr;
     GroupListModel* m_groupListModel = nullptr;
     GroupFilterModel* m_groupFilter = nullptr;
-    QComboBox* m_filterBox = nullptr;
+    QAction* m_openAction = nullptr;
+    QAction* m_reopenAction = nullptr;
+    QAction* m_applyAction = nullptr;
+    QAction* m_groupingSettingsAction = nullptr;
+    QAction* m_showToDoAction = nullptr;
+    QAction* m_showDoneAction = nullptr;
+    QAction* m_showAllAction = nullptr;
+    QAction* m_overlaysAction = nullptr;
+    QAction* m_hintBarAction = nullptr;
+    QActionGroup* m_themeActions = nullptr;
+    QStackedWidget* m_pages = nullptr;
+    EmptyStateView* m_welcome = nullptr;
+    QWidget* m_workspace = nullptr;
+    HeaderBar* m_header = nullptr;
+    SegmentedControl* m_filterControl = nullptr;
     QSplitter* m_splitter = nullptr;
     QListView* m_groupList = nullptr;
+    QStackedWidget* m_viewStack = nullptr;
     GroupView* m_groupView = nullptr;
-    QLabel* m_statusLabel = nullptr;
+    EmptyStateView* m_emptyState = nullptr;
+    Toast* m_toast = nullptr;
+    ShortcutHintBar* m_hintBar = nullptr;
     QLabel* m_photoLabel = nullptr;
-    QLabel* m_decisionLabel = nullptr;
-    QProgressBar* m_progressBar = nullptr;
     QFutureWatcher<FolderAnalysis> m_analysisWatcher;
     std::atomic_bool m_stopRequested = false;
     FolderAnalysis m_analysis;
@@ -64,17 +86,28 @@ private:
     std::optional<qsizetype> m_pendingFocusPhoto;
 
     void createViews();
+    QWidget* createWorkspace();
     QWidget* createGroupPanel();
+    SegmentedControl* createFilterControl();
+    QListView* createGroupList();
+    QWidget* createViewArea();
+    ShortcutHintBar* createHintBar();
+    void setHintBarVisible(bool visible);
     void createStatusBar();
     void createMenus();
+    void createFileMenu();
     void createEditMenu();
     void createDecideMenu();
     void createNavigateMenu();
     void createViewMenu();
-    void addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
-                           const std::function<void()>& handler);
+    void createThemeMenu(QMenu* viewMenu);
+    QAction* addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
+                               const std::function<void()>& handler);
 
     void restoreSettings();
+    void setThemeMode(Theme::Mode mode);
+    void showWelcome();
+    void reopenLastFolder();
     void saveGroupingParameters() const;
     void chooseFolder();
     void showGroupingSettings();
@@ -93,6 +126,7 @@ private:
     void finishAnalysis();
 
     PhotoGroup groupAtRow(int row) const;
+    int currentGroupNumber() const;
     int currentRow() const;
     void selectGroup(int row);
     void moveGroupSelection(int offset);
@@ -100,6 +134,7 @@ private:
     void advanceToNextGroup();
     int nextGroupToDoRow() const;
     void showGroup(const QModelIndex& current);
+    void refreshGroupFilter();
     void prefetchNeighborGroups(int row);
     void setGroupFilter(GroupFilterModel::Filter filter);
     void selectClosestGroup(int sourceRow);
@@ -121,5 +156,8 @@ private:
 
     void showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count);
     void updateDecisionSummary();
+    void updateEmptyState();
+    void showEmptyState();
+    void showAllGroupsDoneState();
     QString describeExposure(const PhotoMetadata& metadata) const;
 };
