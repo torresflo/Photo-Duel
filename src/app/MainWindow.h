@@ -1,11 +1,11 @@
 #pragma once
 
-#include "Decision.h"
-#include "FolderAnalyzer.h"
-#include "GroupFilterModel.h"
-#include "GroupingParameters.h"
-#include "TrashOperation.h"
-#include "TrashPlan.h"
+#include "culling/Decision.h"
+#include "analysis/FolderAnalyzer.h"
+#include "models/GroupFilterModel.h"
+#include "grouping/GroupingParameters.h"
+#include "trash/TrashOperation.h"
+#include "trash/TrashPlan.h"
 
 #include <QFutureWatcher>
 #include <QHash>

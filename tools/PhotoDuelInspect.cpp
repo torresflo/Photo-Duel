@@ -1,8 +1,8 @@
-#include "FolderAnalyzer.h"
-#include "PerceptualHasher.h"
-#include "PhotoImageLoader.h"
-#include "PhotoMatcher.h"
-#include "SharpnessEstimator.h"
+#include "analysis/FolderAnalyzer.h"
+#include "imaging/PerceptualHasher.h"
+#include "loading/PhotoImageLoader.h"
+#include "grouping/PhotoMatcher.h"
+#include "imaging/SharpnessEstimator.h"
 
 #include <QGuiApplication>
 #include <QPainter>

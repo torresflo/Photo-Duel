@@ -1,17 +1,17 @@
 #include "MainWindow.h"
 
-#include "BestPhotoPicker.h"
-#include "CullingSession.h"
-#include "DecisionCommand.h"
-#include "DecisionStore.h"
-#include "GroupListModel.h"
+#include "culling/BestPhotoPicker.h"
+#include "culling/CullingSession.h"
+#include "culling/DecisionCommand.h"
+#include "culling/DecisionStore.h"
+#include "models/GroupListModel.h"
 #include "GroupView.h"
-#include "GroupingDialog.h"
-#include "GroupingSettings.h"
-#include "PhotoImageCache.h"
-#include "RecycleBin.h"
-#include "ShortcutDialog.h"
-#include "ThumbnailCache.h"
+#include "dialogs/GroupingDialog.h"
+#include "grouping/GroupingSettings.h"
+#include "loading/PhotoImageCache.h"
+#include "trash/RecycleBin.h"
+#include "dialogs/ShortcutDialog.h"
+#include "loading/ThumbnailCache.h"
 
 #include <QCloseEvent>
 #include <QComboBox>

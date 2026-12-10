@@ -1,9 +1,9 @@
 #pragma once
 
-#include "ComparisonGeometry.h"
-#include "Decision.h"
-#include "PhotoGrouper.h"
-#include "PhotoImageCache.h"
+#include "culling/ComparisonGeometry.h"
+#include "culling/Decision.h"
+#include "grouping/PhotoGrouper.h"
+#include "loading/PhotoImageCache.h"
 
 #include <QHash>
 #include <QWidget>

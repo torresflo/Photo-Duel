@@ -1,7 +1,7 @@
 #include "GroupView.h"
 
-#include "BestPhotoPicker.h"
-#include "CullingSession.h"
+#include "culling/BestPhotoPicker.h"
+#include "culling/CullingSession.h"
 
 #include <QFileInfo>
 #include <QMouseEvent>
