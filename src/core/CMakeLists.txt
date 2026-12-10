@@ -3,6 +3,8 @@ add_library(PhotoDuelCore STATIC
     AnalysisCache.h
     BestPhotoPicker.cpp
     BestPhotoPicker.h
+    ColorHistogram.cpp
+    ColorHistogram.h
     ComparisonGeometry.cpp
     ComparisonGeometry.h
     CullingSession.cpp
@@ -37,6 +39,8 @@ add_library(PhotoDuelCore STATIC
     PhotoImageCache.h
     PhotoImageLoader.cpp
     PhotoImageLoader.h
+    PhotoMatcher.cpp
+    PhotoMatcher.h
     PhotoMetadata.h
     PhotoMetadataReader.cpp
     PhotoMetadataReader.h

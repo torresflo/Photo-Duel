@@ -29,9 +29,10 @@ bool AnalysisCache::prepareSchema()
         && query.exec("CREATE TABLE photos ("
                       "file_name TEXT PRIMARY KEY, file_size INTEGER, modified_ms INTEGER,"
                       "capture_ms INTEGER, capture_offset_seconds INTEGER, latitude REAL, longitude REAL,"
-                      "camera_make TEXT, camera_model TEXT, orientation INTEGER, width INTEGER, height INTEGER,"
-                      "exposure_time REAL, aperture REAL, iso INTEGER, focal_length REAL,"
-                      "thumbnail_offset INTEGER, thumbnail_length INTEGER, perceptual_hash INTEGER, sharpness REAL)")
+                      "camera_make TEXT, camera_model TEXT, lens_model TEXT, orientation INTEGER, width INTEGER,"
+                      "height INTEGER, exposure_time REAL, aperture REAL, iso INTEGER, focal_length REAL,"
+                      "equivalent_focal_length REAL, digital_zoom_ratio REAL, thumbnail_offset INTEGER,"
+                      "thumbnail_length INTEGER, perceptual_hash INTEGER, color_histogram BLOB, sharpness REAL)")
         && query.exec(QString("PRAGMA user_version = %1").arg(schemaVersion));
 }
 
@@ -60,9 +61,10 @@ void AnalysisCache::store(const QList<PhotoRecord>& photos)
     QSqlQuery query(connection);
     query.exec("DELETE FROM photos");
     query.prepare("INSERT INTO photos VALUES (:file_name, :file_size, :modified_ms, :capture_ms,"
-                  ":capture_offset_seconds, :latitude, :longitude, :camera_make, :camera_model, :orientation,"
-                  ":width, :height, :exposure_time, :aperture, :iso, :focal_length, :thumbnail_offset,"
-                  ":thumbnail_length, :perceptual_hash, :sharpness)");
+                  ":capture_offset_seconds, :latitude, :longitude, :camera_make, :camera_model, :lens_model,"
+                  ":orientation, :width, :height, :exposure_time, :aperture, :iso, :focal_length,"
+                  ":equivalent_focal_length, :digital_zoom_ratio, :thumbnail_offset, :thumbnail_length,"
+                  ":perceptual_hash, :color_histogram, :sharpness)");
     for (const PhotoRecord& photo : photos) {
         bindRecord(query, photo);
         query.exec();
@@ -87,6 +89,7 @@ PhotoRecord AnalysisCache::readRecord(const QSqlQuery& query, const QString& fol
         metadata.position = GeoPosition{query.value("latitude").toDouble(), query.value("longitude").toDouble()};
     metadata.cameraMake = query.value("camera_make").toString();
     metadata.cameraModel = query.value("camera_model").toString();
+    metadata.lensModel = query.value("lens_model").toString();
     metadata.orientation = query.value("orientation").toInt();
     metadata.pixelSize = QSize(query.value("width").toInt(), query.value("height").toInt());
     if (!query.isNull("exposure_time"))
@@ -97,11 +100,17 @@ PhotoRecord AnalysisCache::readRecord(const QSqlQuery& query, const QString& fol
         metadata.isoSensitivity = query.value("iso").toInt();
     if (!query.isNull("focal_length"))
         metadata.focalLengthMillimeters = query.value("focal_length").toDouble();
+    if (!query.isNull("equivalent_focal_length"))
+        metadata.equivalentFocalLengthMillimeters = query.value("equivalent_focal_length").toDouble();
+    if (!query.isNull("digital_zoom_ratio"))
+        metadata.digitalZoomRatio = query.value("digital_zoom_ratio").toDouble();
     if (!query.isNull("thumbnail_offset"))
         metadata.embeddedThumbnail = ByteRange{query.value("thumbnail_offset").toLongLong(),
                                                query.value("thumbnail_length").toLongLong()};
     if (!query.isNull("perceptual_hash"))
         record.perceptualHash = static_cast<quint64>(query.value("perceptual_hash").toLongLong());
+    if (!query.isNull("color_histogram"))
+        record.colorHistogram = ColorHistogram::fromBytes(query.value("color_histogram").toByteArray());
     if (!query.isNull("sharpness"))
         record.sharpness = query.value("sharpness").toDouble();
     return record;
@@ -122,6 +131,7 @@ void AnalysisCache::bindRecord(QSqlQuery& query, const PhotoRecord& photo) const
     query.bindValue(":longitude", metadata.position ? QVariant(metadata.position->longitude) : QVariant());
     query.bindValue(":camera_make", metadata.cameraMake);
     query.bindValue(":camera_model", metadata.cameraModel);
+    query.bindValue(":lens_model", metadata.lensModel);
     query.bindValue(":orientation", metadata.orientation);
     query.bindValue(":width", metadata.pixelSize.width());
     query.bindValue(":height", metadata.pixelSize.height());
@@ -129,8 +139,11 @@ void AnalysisCache::bindRecord(QSqlQuery& query, const PhotoRecord& photo) const
     query.bindValue(":aperture", optionalValue(metadata.apertureFNumber));
     query.bindValue(":iso", optionalValue(metadata.isoSensitivity));
     query.bindValue(":focal_length", optionalValue(metadata.focalLengthMillimeters));
+    query.bindValue(":equivalent_focal_length", optionalValue(metadata.equivalentFocalLengthMillimeters));
+    query.bindValue(":digital_zoom_ratio", optionalValue(metadata.digitalZoomRatio));
     query.bindValue(":thumbnail_offset", metadata.embeddedThumbnail ? QVariant(metadata.embeddedThumbnail->offset) : QVariant());
     query.bindValue(":thumbnail_length", metadata.embeddedThumbnail ? QVariant(metadata.embeddedThumbnail->length) : QVariant());
     query.bindValue(":perceptual_hash", photo.perceptualHash ? QVariant(static_cast<qint64>(*photo.perceptualHash)) : QVariant());
+    query.bindValue(":color_histogram", photo.colorHistogram ? QVariant(photo.colorHistogram->toBytes()) : QVariant());
     query.bindValue(":sharpness", optionalValue(photo.sharpness));
 }

@@ -1,8 +1,7 @@
 #include "PhotoGrouper.h"
 
 #include "DisjointSet.h"
-#include "GeoDistance.h"
-#include "PerceptualHasher.h"
+#include "PhotoMatcher.h"
 
 #include <QHash>
 #include <QSet>
@@ -28,10 +27,7 @@ QList<PhotoGroup> PhotoGrouper::group(const QList<PhotoRecord>& photos, const QL
 {
     const QList<qsizetype> order = chronologicalOrder(photos, photoIndexes);
     DisjointSet components(photos.size());
-    for (qsizetype position = 1; position < order.size(); ++position) {
-        if (areLinked(photos[order[position - 1]], photos[order[position]]))
-            components.unite(order[position - 1], order[position]);
-    }
+    linkMatchingPhotos(components, photos, order);
     uniteExactDuplicates(components, photoIndexes, exactDuplicates);
     return collectGroups(components, order);
 }
@@ -45,26 +41,28 @@ QList<qsizetype> PhotoGrouper::chronologicalOrder(const QList<PhotoRecord>& phot
     return photoIndexes;
 }
 
-bool PhotoGrouper::areLinked(const PhotoRecord& previous, const PhotoRecord& next) const
+void PhotoGrouper::linkMatchingPhotos(DisjointSet& components, const QList<PhotoRecord>& photos,
+                                      const QList<qsizetype>& order) const
 {
-    const qint64 gap = next.timestampMilliseconds() - previous.timestampMilliseconds();
-    if (gap > m_parameters.maximumTimeGapMilliseconds)
-        return false;
-
-    const auto& previousPosition = previous.metadata.position;
-    const auto& nextPosition = next.metadata.position;
-    if (previousPosition && nextPosition
-        && GeoDistance::metersBetween(*previousPosition, *nextPosition) > m_parameters.maximumDistanceMeters)
-        return false;
-    return areVisuallySimilar(previous, next);
+    // Every earlier photo within the time gap is compared, not only the previous one, so that
+    // interleaved series (portrait / landscape, wide / tele) still form their own groups.
+    const PhotoMatcher matcher(m_parameters);
+    qsizetype windowStart = 0;
+    for (qsizetype position = 1; position < order.size(); ++position) {
+        const qsizetype later = order[position];
+        while (!isWithinTimeGap(photos[order[windowStart]], photos[later]))
+            ++windowStart;
+        for (qsizetype earlierPosition = position - 1; earlierPosition >= windowStart; --earlierPosition) {
+            const qsizetype earlier = order[earlierPosition];
+            if (components.find(earlier) != components.find(later) && matcher.matches(photos[earlier], photos[later]))
+                components.unite(earlier, later);
+        }
+    }
 }
 
-bool PhotoGrouper::areVisuallySimilar(const PhotoRecord& previous, const PhotoRecord& next) const
+bool PhotoGrouper::isWithinTimeGap(const PhotoRecord& earlier, const PhotoRecord& later) const
 {
-    if (!previous.perceptualHash || !next.perceptualHash)
-        return true;
-    return PerceptualHasher::distance(*previous.perceptualHash, *next.perceptualHash)
-        <= m_parameters.maximumHashDistance;
+    return later.timestampMilliseconds() - earlier.timestampMilliseconds() <= m_parameters.maximumTimeGapMilliseconds;
 }
 
 void PhotoGrouper::uniteExactDuplicates(DisjointSet& components, const QList<qsizetype>& photoIndexes,

@@ -189,7 +189,7 @@ private slots:
         QVERIFY(!analysis.photos[0].sharpness.has_value());
     }
 
-    void storesPerceptualHashesInCache()
+    void storesVisualSignaturesInCache()
     {
         QTemporaryDir directory;
         writeJpeg(directory, "a.jpg", "2026:09:18 12:00:00", 7);
@@ -202,7 +202,9 @@ private slots:
         QCOMPARE(cached.size(), 3);
         QVERIFY(cached["a.jpg"].perceptualHash.has_value());
         QVERIFY(cached["b.jpg"].perceptualHash.has_value());
+        QVERIFY(cached["a.jpg"].colorHistogram.has_value());
         QVERIFY(!cached["alone.jpg"].perceptualHash.has_value());
+        QVERIFY(!cached["alone.jpg"].colorHistogram.has_value());
     }
 
     void reusesCacheForUnchangedFiles()

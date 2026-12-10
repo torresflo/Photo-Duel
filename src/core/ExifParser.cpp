@@ -45,6 +45,9 @@ PhotoMetadata ExifParser::parse(const QByteArray& tiffData, qint64 tiffOffsetInF
     if (const auto iso = readUnsigned(reader, exif, TagIsoSensitivity))
         metadata.isoSensitivity = static_cast<int>(*iso);
     metadata.focalLengthMillimeters = readRational(reader, exif, TagFocalLength);
+    metadata.equivalentFocalLengthMillimeters = readEquivalentFocalLength(reader, exif);
+    metadata.digitalZoomRatio = readDigitalZoomRatio(reader, exif);
+    metadata.lensModel = readString(reader, exif, TagLensModel);
     metadata.embeddedThumbnail = readThumbnail(reader, thumbnail, tiffOffsetInFile);
     return metadata;
 }
@@ -189,6 +192,24 @@ std::optional<int> ExifParser::parseUtcOffsetSeconds(const QString& offsetText) 
         return std::nullopt;
     const int sign = offsetText[0] == u'-' ? -1 : 1;
     return sign * (hours * 3600 + minutes * 60);
+}
+
+std::optional<double> ExifParser::readEquivalentFocalLength(const TiffByteReader& reader,
+                                                          const TiffDirectory& exif) const
+{
+    const auto millimeters = readUnsigned(reader, exif, TagFocalLengthIn35mmFilm);
+    if (!millimeters || *millimeters == 0)
+        return std::nullopt;
+    return *millimeters;
+}
+
+std::optional<double> ExifParser::readDigitalZoomRatio(const TiffByteReader& reader, const TiffDirectory& exif) const
+{
+    if (!exif.entries.contains(TagDigitalZoomRatio))
+        return std::nullopt;
+    // A zero numerator means that digital zoom was not used.
+    const auto ratio = readRational(reader, exif, TagDigitalZoomRatio);
+    return ratio && *ratio > 1.0 ? *ratio : 1.0;
 }
 
 std::optional<GeoPosition> ExifParser::readPosition(const TiffByteReader& reader, const TiffDirectory& gps) const

@@ -97,6 +97,12 @@ void MainWindow::restoreSettings()
         settings.value("grouping/maximumTimeGapMilliseconds", defaults.maximumTimeGapMilliseconds).toLongLong();
     m_parameters.maximumDistanceMeters = settings.value("grouping/maximumDistanceMeters", defaults.maximumDistanceMeters).toDouble();
     m_parameters.maximumHashDistance = settings.value("grouping/maximumHashDistance", defaults.maximumHashDistance).toInt();
+    m_parameters.maximumColorDifferencePercent =
+        settings.value("grouping/maximumColorDifferencePercent", defaults.maximumColorDifferencePercent).toInt();
+    m_parameters.maximumZoomRatio = settings.value("grouping/maximumZoomRatio", defaults.maximumZoomRatio).toDouble();
+    m_parameters.splitsOrientations = settings.value("grouping/splitsOrientations", defaults.splitsOrientations).toBool();
+    m_parameters.splitsCamerasAndLenses =
+        settings.value("grouping/splitsCamerasAndLenses", defaults.splitsCamerasAndLenses).toBool();
 }
 
 void MainWindow::saveGroupingParameters() const
@@ -105,6 +111,10 @@ void MainWindow::saveGroupingParameters() const
     settings.setValue("grouping/maximumTimeGapMilliseconds", m_parameters.maximumTimeGapMilliseconds);
     settings.setValue("grouping/maximumDistanceMeters", m_parameters.maximumDistanceMeters);
     settings.setValue("grouping/maximumHashDistance", m_parameters.maximumHashDistance);
+    settings.setValue("grouping/maximumColorDifferencePercent", m_parameters.maximumColorDifferencePercent);
+    settings.setValue("grouping/maximumZoomRatio", m_parameters.maximumZoomRatio);
+    settings.setValue("grouping/splitsOrientations", m_parameters.splitsOrientations);
+    settings.setValue("grouping/splitsCamerasAndLenses", m_parameters.splitsCamerasAndLenses);
 }
 
 void MainWindow::createViews()

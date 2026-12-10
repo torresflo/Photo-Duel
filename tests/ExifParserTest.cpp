@@ -26,6 +26,9 @@ private:
         builder.addRationals(Directory::Exif, 0x829D, {{168, 100}});
         builder.addShort(Directory::Exif, 0x8827, 64);
         builder.addRationals(Directory::Exif, 0x920A, {{690, 100}});
+        builder.addShort(Directory::Exif, 0xA405, 24);
+        builder.addRationals(Directory::Exif, 0xA404, {{200, 100}});
+        builder.addAscii(Directory::Exif, 0xA434, "Pixel 8 back camera 6.90mm f/1.68");
         return builder;
     }
 
@@ -60,6 +63,31 @@ private slots:
         QCOMPARE(metadata.apertureFNumber.value_or(0), 1.68);
         QCOMPARE(metadata.isoSensitivity.value_or(0), 64);
         QCOMPARE(metadata.focalLengthMillimeters.value_or(0), 6.9);
+        QCOMPARE(metadata.equivalentFocalLengthMillimeters.value_or(0), 24.0);
+        QCOMPARE(metadata.digitalZoomRatio.value_or(0), 2.0);
+        QCOMPARE(metadata.lensModel, QString("Pixel 8 back camera 6.90mm f/1.68"));
+    }
+
+    void readsZeroDigitalZoomAsNoZoom()
+    {
+        TiffBuilder builder;
+        builder.addRationals(Directory::Exif, 0xA404, {{0, 100}});
+        builder.addShort(Directory::Exif, 0xA405, 0);
+        const PhotoMetadata metadata = ExifParser().parse(builder.build(), 0);
+
+        QCOMPARE(metadata.digitalZoomRatio.value_or(0), 1.0);
+        QVERIFY(!metadata.equivalentFocalLengthMillimeters.has_value());
+    }
+
+    void leavesMissingZoomAndLensUnknown()
+    {
+        TiffBuilder builder;
+        builder.addAscii(Directory::Exif, 0x9003, "2026:09:18 12:22:33");
+        const PhotoMetadata metadata = ExifParser().parse(builder.build(), 0);
+
+        QVERIFY(!metadata.digitalZoomRatio.has_value());
+        QVERIFY(!metadata.equivalentFocalLengthMillimeters.has_value());
+        QVERIFY(metadata.lensModel.isEmpty());
     }
 
     void treatsTimeWithoutOffsetAsUtcWallClock()

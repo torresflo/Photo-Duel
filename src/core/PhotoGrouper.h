@@ -25,8 +25,9 @@ private:
     GroupingParameters m_parameters;
 
     QList<qsizetype> chronologicalOrder(const QList<PhotoRecord>& photos, QList<qsizetype> photoIndexes) const;
-    bool areLinked(const PhotoRecord& previous, const PhotoRecord& next) const;
-    bool areVisuallySimilar(const PhotoRecord& previous, const PhotoRecord& next) const;
+    void linkMatchingPhotos(DisjointSet& components, const QList<PhotoRecord>& photos,
+                            const QList<qsizetype>& order) const;
+    bool isWithinTimeGap(const PhotoRecord& earlier, const PhotoRecord& later) const;
     void uniteExactDuplicates(DisjointSet& components, const QList<qsizetype>& photoIndexes,
                               const QList<QList<qsizetype>>& exactDuplicates) const;
     QList<PhotoGroup> collectGroups(DisjointSet& components, const QList<qsizetype>& order) const;

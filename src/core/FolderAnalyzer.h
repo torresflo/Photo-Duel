@@ -53,8 +53,8 @@ private:
     QList<PhotoGroup> refineGroups(QList<PhotoRecord>& photos, const QList<PhotoGroup>& candidates,
                                    const QList<QList<qsizetype>>& exactDuplicates,
                                    const AnalysisCallbacks& callbacks) const;
-    void computeMissingHashes(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;
-    std::optional<quint64> computeHash(const PhotoRecord& photo) const;
+    void computeMissingSignatures(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;
+    PhotoRecord withVisualSignatures(PhotoRecord photo) const;
     void scoreSharpness(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
                         const AnalysisCallbacks& callbacks) const;
     QHash<qsizetype, double> computeMissingSharpness(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;

@@ -64,7 +64,10 @@ QList<PhotoRecord> FolderAnalyzer::readPhotos(const QList<PhotoFile>& files,
     return QtConcurrent::blockingMapped(files, [this, &cached](const PhotoFile& file) {
         if (auto unchanged = findUnchanged(file, cached))
             return *unchanged;
-        return PhotoRecord{file, PhotoMetadataReader().read(file.path), std::nullopt, std::nullopt};
+        PhotoRecord record;
+        record.file = file;
+        record.metadata = PhotoMetadataReader().read(file.path);
+        return record;
     });
 }
 
@@ -97,7 +100,7 @@ QList<PhotoGroup> FolderAnalyzer::refineGroups(QList<PhotoRecord>& photos, const
         QList<qsizetype> batchIndexes;
         while (batchEnd < candidates.size() && batchIndexes.size() < photosPerBatch)
             batchIndexes.append(candidates[batchEnd++].photoIndexes);
-        computeMissingHashes(photos, batchIndexes);
+        computeMissingSignatures(photos, batchIndexes);
 
         QList<PhotoGroup> batchGroups;
         for (qsizetype candidate = batchStart; candidate < batchEnd; ++candidate)
@@ -113,25 +116,27 @@ QList<PhotoGroup> FolderAnalyzer::refineGroups(QList<PhotoRecord>& photos, const
     return groups;
 }
 
-void FolderAnalyzer::computeMissingHashes(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const
+void FolderAnalyzer::computeMissingSignatures(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const
 {
     QList<qsizetype> missing;
     for (const qsizetype index : photoIndexes) {
-        if (!photos[index].perceptualHash)
+        if (!photos[index].perceptualHash || !photos[index].colorHistogram)
             missing.append(index);
     }
-    const QList<std::optional<quint64>> hashes = QtConcurrent::blockingMapped(
-        missing, [this, &photos](qsizetype index) { return computeHash(photos[index]); });
+    const QList<PhotoRecord> computed = QtConcurrent::blockingMapped(
+        missing, [this, &photos](qsizetype index) { return withVisualSignatures(photos[index]); });
     for (qsizetype position = 0; position < missing.size(); ++position)
-        photos[missing[position]].perceptualHash = hashes[position];
+        photos[missing[position]] = computed[position];
 }
 
-std::optional<quint64> FolderAnalyzer::computeHash(const PhotoRecord& photo) const
+PhotoRecord FolderAnalyzer::withVisualSignatures(PhotoRecord photo) const
 {
     const QImage image = PhotoImageLoader().load(photo, QSize(64, 64), PhotoImageLoader::Source::PreferEmbedded);
     if (image.isNull())
-        return std::nullopt;
-    return PerceptualHasher().hash(image);
+        return photo;
+    photo.perceptualHash = PerceptualHasher().hash(image);
+    photo.colorHistogram = ColorHistogram::fromImage(image);
+    return photo;
 }
 
 void FolderAnalyzer::scoreSharpness(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
@@ -193,6 +198,7 @@ void FolderAnalyzer::storeIfChanged(AnalysisCache& cache, const QList<PhotoRecor
 qsizetype FolderAnalyzer::computedValueCount(const QList<PhotoRecord>& photos)
 {
     return std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.perceptualHash.has_value(); })
+        + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.colorHistogram.has_value(); })
         + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.sharpness.has_value(); });
 }
 
@@ -204,7 +210,8 @@ bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHas
         const auto entry = cached.constFind(QFileInfo(photo.file.path).fileName());
         if (entry == cached.cend() || entry->file.size != photo.file.size
             || entry->file.lastModified.toMSecsSinceEpoch() != photo.file.lastModified.toMSecsSinceEpoch()
-            || entry->perceptualHash != photo.perceptualHash || entry->sharpness != photo.sharpness)
+            || entry->perceptualHash != photo.perceptualHash || entry->colorHistogram != photo.colorHistogram
+            || entry->sharpness != photo.sharpness)
             return false;
     }
     return true;

@@ -23,14 +23,20 @@ private:
         metadata.position = GeoPosition{35.0116, 135.7681};
         metadata.cameraMake = "Google";
         metadata.cameraModel = "Pixel 7 Pro";
+        metadata.lensModel = "Pixel 7 Pro back camera 6.81mm f/1.85";
         metadata.orientation = 6;
         metadata.pixelSize = QSize(4080, 3072);
         metadata.exposureTimeSeconds = 0.004;
         metadata.apertureFNumber = 1.85;
         metadata.isoSensitivity = 64;
         metadata.focalLengthMillimeters = 6.81;
+        metadata.equivalentFocalLengthMillimeters = 24.0;
+        metadata.digitalZoomRatio = 1.5;
         metadata.embeddedThumbnail = ByteRange{1200, 29000};
         record.perceptualHash = 0xF00DCAFEDEADBEEFULL;
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(QColor(200, 40, 30));
+        record.colorHistogram = ColorHistogram::fromImage(image);
         record.sharpness = 1234.5;
         return record;
     }
@@ -69,6 +75,9 @@ private slots:
         QCOMPARE(record.metadata.position->latitude, 35.0116);
         QCOMPARE(record.metadata.position->longitude, 135.7681);
         QCOMPARE(record.metadata.cameraModel, QString("Pixel 7 Pro"));
+        QCOMPARE(record.metadata.lensModel, original.metadata.lensModel);
+        QCOMPARE(record.metadata.equivalentFocalLengthMillimeters, original.metadata.equivalentFocalLengthMillimeters);
+        QCOMPARE(record.metadata.digitalZoomRatio, original.metadata.digitalZoomRatio);
         QCOMPARE(record.metadata.orientation, 6);
         QCOMPARE(record.metadata.pixelSize, QSize(4080, 3072));
         QCOMPARE(record.metadata.exposureTimeSeconds, original.metadata.exposureTimeSeconds);
@@ -76,6 +85,7 @@ private slots:
         QCOMPARE(record.metadata.embeddedThumbnail->offset, 1200);
         QCOMPARE(record.metadata.embeddedThumbnail->length, 29000);
         QCOMPARE(record.perceptualHash, original.perceptualHash);
+        QCOMPARE(record.colorHistogram, original.colorHistogram);
         QCOMPARE(record.sharpness, original.sharpness);
     }
 
@@ -91,7 +101,10 @@ private slots:
         QVERIFY(!record.metadata.position.has_value());
         QVERIFY(!record.metadata.exposureTimeSeconds.has_value());
         QVERIFY(!record.metadata.embeddedThumbnail.has_value());
+        QVERIFY(!record.metadata.equivalentFocalLengthMillimeters.has_value());
+        QVERIFY(!record.metadata.digitalZoomRatio.has_value());
         QVERIFY(!record.perceptualHash.has_value());
+        QVERIFY(!record.colorHistogram.has_value());
     }
 
     void storeReplacesPreviousContent()

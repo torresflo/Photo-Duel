@@ -31,6 +31,9 @@ private:
         TagSubsecondTimeOriginal = 0x9291,
         TagPixelXDimension = 0xA002,
         TagPixelYDimension = 0xA003,
+        TagDigitalZoomRatio = 0xA404,
+        TagFocalLengthIn35mmFilm = 0xA405,
+        TagLensModel = 0xA434,
         TagGpsLatitudeReference = 0x0001,
         TagGpsLatitude = 0x0002,
         TagGpsLongitudeReference = 0x0003,
@@ -83,6 +86,8 @@ private:
     std::optional<QDateTime> buildDateTime(const QString& dateTimeText, const QString& subsecondsText,
                                            const QString& offsetText) const;
     std::optional<int> parseUtcOffsetSeconds(const QString& offsetText) const;
+    std::optional<double> readEquivalentFocalLength(const TiffByteReader& reader, const TiffDirectory& exif) const;
+    std::optional<double> readDigitalZoomRatio(const TiffByteReader& reader, const TiffDirectory& exif) const;
     std::optional<GeoPosition> readPosition(const TiffByteReader& reader, const TiffDirectory& gps) const;
     std::optional<double> readCoordinate(const TiffByteReader& reader, const TiffDirectory& gps, quint16 valueTag,
                                          quint16 referenceTag, QChar negativeReference) const;

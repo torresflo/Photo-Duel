@@ -24,11 +24,14 @@ struct PhotoMetadata
     std::optional<GeoPosition> position;
     QString cameraMake;
     QString cameraModel;
+    QString lensModel;
     int orientation = 1;
     QSize pixelSize;
     std::optional<double> exposureTimeSeconds;
     std::optional<double> apertureFNumber;
     std::optional<int> isoSensitivity;
     std::optional<double> focalLengthMillimeters;
+    std::optional<double> equivalentFocalLengthMillimeters;
+    std::optional<double> digitalZoomRatio;
     std::optional<ByteRange> embeddedThumbnail;
 };

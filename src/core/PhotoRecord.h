@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ColorHistogram.h"
 #include "FolderScanner.h"
 #include "PhotoMetadata.h"
 
@@ -10,6 +11,7 @@ struct PhotoRecord
     PhotoFile file;
     PhotoMetadata metadata;
     std::optional<quint64> perceptualHash;
+    std::optional<ColorHistogram> colorHistogram;
     std::optional<double> sharpness;
 
     qint64 timestampMilliseconds() const

@@ -1,7 +1,7 @@
 #include "FolderAnalyzer.h"
-#include "GeoDistance.h"
 #include "PerceptualHasher.h"
 #include "PhotoImageLoader.h"
+#include "PhotoMatcher.h"
 #include "SharpnessEstimator.h"
 
 #include <QGuiApplication>
@@ -36,6 +36,10 @@ public:
         output << "With GPS position:    " << countWith([](const PhotoMetadata& metadata) { return metadata.position.has_value(); }) << "\n";
         output << "With EXIF thumbnail:  " << countWith([](const PhotoMetadata& metadata) { return metadata.embeddedThumbnail.has_value(); }) << "\n";
         output << "With pixel size:      " << countWith([](const PhotoMetadata& metadata) { return metadata.pixelSize.isValid(); }) << "\n";
+        output << "With lens model:      " << countWith([](const PhotoMetadata& metadata) { return !metadata.lensModel.isEmpty(); }) << "\n";
+        output << "With 35 mm focal:     " << countWith([](const PhotoMetadata& metadata) { return metadata.equivalentFocalLengthMillimeters.has_value(); }) << "\n";
+        output << "With digital zoom:    " << countWith([](const PhotoMetadata& metadata) { return metadata.digitalZoomRatio.has_value(); }) << "\n";
+        printShootingSettings(output);
         printTimeGaps(output);
         printGroups(output);
         printThumbnailTimings(output);
@@ -50,6 +54,33 @@ private:
     {
         return std::count_if(m_photos.cbegin(), m_photos.cend(),
                              [&](const PhotoRecord& photo) { return predicate(photo.metadata); });
+    }
+
+    void printShootingSettings(QTextStream& output) const
+    {
+        QMap<QString, qsizetype> photosByLens;
+        QMap<QString, qsizetype> photosByZoom;
+        QMap<QString, qsizetype> photosByShape;
+        for (const PhotoRecord& photo : m_photos) {
+            const PhotoMetadata& metadata = photo.metadata;
+            photosByLens[metadata.cameraModel + " / " + metadata.lensModel] += 1;
+            photosByZoom[QString("%1 mm x%2")
+                             .arg(metadata.equivalentFocalLengthMillimeters.value_or(0), 3)
+                             .arg(metadata.digitalZoomRatio.value_or(0), 0, 'f', 1)] += 1;
+            const QSize size = photo.orientedPixelSize();
+            photosByShape[size.isEmpty() ? "unknown" : size.width() > size.height() ? "landscape"
+                                                      : size.width() < size.height() ? "portrait" : "square"] += 1;
+        }
+        printCounts(output, "Camera / lens:", photosByLens);
+        printCounts(output, "35 mm focal x digital zoom:", photosByZoom);
+        printCounts(output, "Frame shapes:", photosByShape);
+    }
+
+    void printCounts(QTextStream& output, const QString& title, const QMap<QString, qsizetype>& counts) const
+    {
+        output << title << "\n";
+        for (auto entry = counts.cbegin(); entry != counts.cend(); ++entry)
+            output << "  " << entry.value() << "\t" << entry.key() << "\n";
     }
 
     void printTimeGaps(QTextStream& output) const
@@ -155,7 +186,10 @@ struct LinkedPair
 {
     qsizetype previous = 0;
     qsizetype next = 0;
-    int distance = 0;
+    int hashDistance = 0;
+    int colorDifference = 0;
+
+    int measure(bool isColor) const { return isColor ? colorDifference : hashDistance; }
 };
 
 class GroupingStudy
@@ -171,28 +205,35 @@ public:
 
     void print(QTextStream& output) const
     {
-        const QList<int> bucketLimits{4, 8, 10, 12, 14, 16, 20, 24, 32, 64};
-        output << "Hash distance of GPS-close pairs with gap in ]" << m_minimumGapMilliseconds / 1000.0 << " s, "
-               << m_maximumGapMilliseconds / 1000.0 << " s] (" << m_pairs.size() << " pairs):\n ";
-        int previousLimit = -1;
-        for (const int limit : bucketLimits) {
-            const auto count = std::count_if(m_pairs.cbegin(), m_pairs.cend(), [&](const LinkedPair& pair) {
-                return pair.distance > previousLimit && pair.distance <= limit;
-            });
-            output << " " << previousLimit + 1 << "-" << limit << ":" << count;
-            previousLimit = limit;
-        }
-        output << "\nGroups by threshold H:";
+        output << "Consecutive pairs with gap in ]" << m_minimumGapMilliseconds / 1000.0 << " s, "
+               << m_maximumGapMilliseconds / 1000.0 << " s] passing position, shape, camera and zoom rules ("
+               << m_pairs.size() << " pairs).\nRows: hash distance H; columns: color difference C (%).\n";
+        printPairTable(output);
+        output << "Groups by threshold H:";
         for (const int threshold : {12, 20, 26, 30, 34, 40, 64}) {
             GroupingParameters parameters;
             parameters.maximumHashDistance = threshold;
-            const QList<PhotoGroup> groups = PhotoGrouper(parameters).group(m_photos, {});
-            qsizetype groupedPhotos = 0;
-            for (const PhotoGroup& group : groups)
-                groupedPhotos += group.photoIndexes.size();
-            output << " H" << threshold << "=" << groups.size() << "/" << groupedPhotos;
+            output << " H" << threshold << "=" << describeGroups(parameters);
         }
-        output << " (groups/photos)\nGroups by time gap T (default H):";
+        output << " (groups/photos)\nGroups by threshold C:";
+        for (const int threshold : {10, 20, 30, 40, 50, 60, 100}) {
+            GroupingParameters parameters;
+            parameters.maximumColorDifferencePercent = threshold;
+            output << " C" << threshold << "=" << describeGroups(parameters);
+        }
+        output << "\nGroups with one rule removed:";
+        GroupingParameters withoutOrientation;
+        withoutOrientation.splitsOrientations = false;
+        GroupingParameters withoutCamera;
+        withoutCamera.splitsCamerasAndLenses = false;
+        GroupingParameters withoutZoom;
+        withoutZoom.maximumZoomRatio = 1000.0;
+        GroupingParameters withoutColor;
+        withoutColor.maximumColorDifferencePercent = 100;
+        output << " all rules=" << describeGroups(GroupingParameters{})
+               << " orientation=" << describeGroups(withoutOrientation) << " camera=" << describeGroups(withoutCamera)
+               << " zoom=" << describeGroups(withoutZoom) << " color=" << describeGroups(withoutColor);
+        output << "\nGroups by time gap T (default H):";
         for (const qint64 seconds : {3, 5, 7, 10, 15}) {
             GroupingParameters parameters;
             parameters.maximumTimeGapMilliseconds = seconds * 1000;
@@ -208,10 +249,10 @@ public:
         output << "\n";
     }
 
-    void writeContactSheet(const QString& outputPath, const QList<int>& targetDistances) const
+    void writeContactSheet(const QString& outputPath, const QList<int>& targetDistances, bool isColor) const
     {
         const QSize thumbnailSize(240, 180);
-        const int labelWidth = 60;
+        const int labelWidth = 70;
         const int pairsPerRow = 3;
         const int rowWidth = pairsPerRow * (2 * thumbnailSize.width() + labelWidth);
         QImage sheet(rowWidth, targetDistances.size() * thumbnailSize.height(), QImage::Format_RGB32);
@@ -221,11 +262,11 @@ public:
         painter.setFont(QFont("Arial", 16, QFont::Bold));
         const PhotoImageLoader loader;
         for (qsizetype row = 0; row < targetDistances.size(); ++row) {
-            const QList<LinkedPair> pairs = pairsAtDistance(targetDistances[row], pairsPerRow);
+            const QList<LinkedPair> pairs = pairsAtDistance(targetDistances[row], pairsPerRow, isColor);
             for (qsizetype column = 0; column < pairs.size(); ++column) {
                 const QPoint origin(column * (2 * thumbnailSize.width() + labelWidth), row * thumbnailSize.height());
                 painter.drawText(QRect(origin, QSize(labelWidth, thumbnailSize.height())), Qt::AlignCenter,
-                                 QString::number(pairs[column].distance));
+                                 QString("H%1\nC%2").arg(pairs[column].hashDistance).arg(pairs[column].colorDifference));
                 const QPoint firstImage = origin + QPoint(labelWidth, 0);
                 painter.drawImage(firstImage, loader.load(m_photos[pairs[column].previous], thumbnailSize,
                                                           PhotoImageLoader::Source::PreferEmbedded));
@@ -244,9 +285,49 @@ private:
     qint64 m_maximumGapMilliseconds = 0;
     QList<LinkedPair> m_pairs;
 
+    QString describeGroups(const GroupingParameters& parameters) const
+    {
+        const QList<PhotoGroup> groups = PhotoGrouper(parameters).group(m_photos, {});
+        qsizetype groupedPhotos = 0;
+        for (const PhotoGroup& group : groups)
+            groupedPhotos += group.photoIndexes.size();
+        return QString("%1/%2").arg(groups.size()).arg(groupedPhotos);
+    }
+
+    void printPairTable(QTextStream& output) const
+    {
+        const QList<int> hashLimits{8, 12, 16, 20, 24, 30, 36, 64};
+        const QList<int> colorLimits{5, 10, 15, 20, 30, 40, 50, 60, 100};
+        output << "        ";
+        int previousColorLimit = -1;
+        for (const int colorLimit : colorLimits) {
+            output << QString("C%1-%2").arg(previousColorLimit + 1).arg(colorLimit).leftJustified(9);
+            previousColorLimit = colorLimit;
+        }
+        output << "\n";
+        int previousHashLimit = -1;
+        for (const int hashLimit : hashLimits) {
+            output << QString("H%1-%2").arg(previousHashLimit + 1).arg(hashLimit).leftJustified(8);
+            previousColorLimit = -1;
+            for (const int colorLimit : colorLimits) {
+                const auto count = std::count_if(m_pairs.cbegin(), m_pairs.cend(), [&](const LinkedPair& pair) {
+                    return pair.hashDistance > previousHashLimit && pair.hashDistance <= hashLimit
+                        && pair.colorDifference > previousColorLimit && pair.colorDifference <= colorLimit;
+                });
+                output << QString::number(count).leftJustified(9);
+                previousColorLimit = colorLimit;
+            }
+            output << "\n";
+            previousHashLimit = hashLimit;
+        }
+    }
+
     QList<LinkedPair> collectLinkedPairs() const
     {
-        const GroupingParameters defaults;
+        GroupingParameters metadataOnly;
+        metadataOnly.maximumHashDistance = 64;
+        metadataOnly.maximumColorDifferencePercent = 100;
+        const PhotoMatcher matcher(metadataOnly);
         QList<qsizetype> order(m_photos.size());
         std::iota(order.begin(), order.end(), 0);
         std::stable_sort(order.begin(), order.end(), [&](qsizetype first, qsizetype second) {
@@ -258,21 +339,20 @@ private:
             const PhotoRecord& next = m_photos[order[position]];
             const qint64 gap = next.timestampMilliseconds() - previous.timestampMilliseconds();
             const bool isClose = gap > m_minimumGapMilliseconds && gap <= m_maximumGapMilliseconds
-                && (!previous.metadata.position || !next.metadata.position
-                    || GeoDistance::metersBetween(*previous.metadata.position, *next.metadata.position)
-                        <= defaults.maximumDistanceMeters);
-            if (isClose && previous.perceptualHash && next.perceptualHash)
+                && matcher.matches(previous, next);
+            if (isClose && previous.perceptualHash && next.perceptualHash && previous.colorHistogram && next.colorHistogram)
                 pairs.append(LinkedPair{order[position - 1], order[position],
-                                        PerceptualHasher::distance(*previous.perceptualHash, *next.perceptualHash)});
+                                        PerceptualHasher::distance(*previous.perceptualHash, *next.perceptualHash),
+                                        previous.colorHistogram->differencePercent(*next.colorHistogram)});
         }
         return pairs;
     }
 
-    QList<LinkedPair> pairsAtDistance(int distance, qsizetype count) const
+    QList<LinkedPair> pairsAtDistance(int distance, qsizetype count, bool isColor) const
     {
         QList<LinkedPair> matching;
         for (const LinkedPair& pair : m_pairs) {
-            if (pair.distance == distance)
+            if (pair.measure(isColor) == distance)
                 matching.append(pair);
         }
         QList<LinkedPair> spread;
@@ -427,12 +507,14 @@ int main(int argc, char* argv[])
     const QCommandLineOption sheetOption("sheet", "Write a contact sheet of photo pairs to <file>.", "file");
     const QCommandLineOption distancesOption("distances", "Hash distances shown in the contact sheet.", "list",
                                              "6,10,14,18,22,26,30,34");
+    const QCommandLineOption sheetMeasureOption("sheet-measure", "Measure picked by --distances: shape or color.",
+                                                "measure", "shape");
     const QCommandLineOption gapOption("gap", "Time gap range of studied pairs, in milliseconds.", "minimum,maximum",
                                        "0,3000");
     const QCommandLineOption sharpnessOption("sharpness-sheet", "Write a sharpness contact sheet of groups to <file>.", "file");
     const QCommandLineOption sharpnessGroupsOption("sharpness-groups", "Group numbers shown in the sharpness sheet.", "list",
                                                    "11,40,62,120,200,300,450,600");
-    parser.addOptions({sheetOption, distancesOption, gapOption, sharpnessOption, sharpnessGroupsOption});
+    parser.addOptions({sheetOption, distancesOption, sheetMeasureOption, gapOption, sharpnessOption, sharpnessGroupsOption});
     parser.process(application);
     if (parser.positionalArguments().isEmpty())
         parser.showHelp(1);
@@ -477,7 +559,7 @@ int main(int argc, char* argv[])
         QList<int> distances;
         for (const QString& distance : parser.value(distancesOption).split(','))
             distances.append(distance.toInt());
-        study.writeContactSheet(parser.value(sheetOption), distances);
+        study.writeContactSheet(parser.value(sheetOption), distances, parser.value(sheetMeasureOption) == "color");
     }
     return 0;
 }

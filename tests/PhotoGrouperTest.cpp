@@ -19,6 +19,13 @@ private:
         return photo;
     }
 
+    PhotoRecord photoShaped(qint64 milliseconds, const QSize& pixelSize) const
+    {
+        PhotoRecord photo = photoAt(milliseconds);
+        photo.metadata.pixelSize = pixelSize;
+        return photo;
+    }
+
     PhotoRecord photoWithHash(qint64 milliseconds, quint64 perceptualHash) const
     {
         PhotoRecord photo = photoAt(milliseconds);
@@ -82,6 +89,25 @@ private slots:
         const QList<PhotoRecord> photos{photoWithHash(0, scene), photoWithHash(1000, sameSceneSlightlyChanged),
                                         photoWithHash(2000, otherScene), photoWithHash(2500, otherScene)};
         QCOMPARE(groupIndexes(photos), (QList<QList<qsizetype>>{{0, 1}, {2, 3}}));
+    }
+
+    void groupsInterleavedSeriesSeparately()
+    {
+        const QSize landscape(4000, 3000);
+        const QSize portrait(3000, 4000);
+        const QList<PhotoRecord> photos{photoShaped(0, landscape), photoShaped(500, portrait),
+                                        photoShaped(1000, landscape), photoShaped(1500, portrait),
+                                        photoShaped(2000, landscape)};
+        QCOMPARE(groupIndexes(photos), (QList<QList<qsizetype>>{{0, 2, 4}, {1, 3}}));
+    }
+
+    void linksOnlyWithinTimeGap()
+    {
+        const QSize landscape(4000, 3000);
+        const QSize portrait(3000, 4000);
+        const QList<PhotoRecord> photos{photoShaped(0, landscape), photoShaped(2000, portrait),
+                                        photoShaped(3500, landscape)};
+        QVERIFY(groupIndexes(photos).isEmpty());
     }
 
     void ignoresMissingHashes()
