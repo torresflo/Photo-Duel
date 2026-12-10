@@ -19,12 +19,10 @@ GroupingParameters GroupingSettings::load() const
     parameters.maximumDistanceMeters = value("maximumDistanceMeters", defaults.maximumDistanceMeters).toDouble();
     parameters.splitsByZoom = value("splitsByZoom", defaults.splitsByZoom).toBool();
     parameters.maximumZoomRatio = value("maximumZoomRatio", defaults.maximumZoomRatio).toDouble();
-    const QVariant legacyOrientation = value("splitsOrientations", defaults.splitsByOrientation);
-    const QVariant legacyCameraAndLens = value("splitsCamerasAndLenses", defaults.splitsByCamera);
-    parameters.splitsByOrientation = value("splitsByOrientation", legacyOrientation).toBool();
+    parameters.splitsByOrientation = value("splitsByOrientation", defaults.splitsByOrientation).toBool();
     parameters.squareTolerancePercent = value("squareTolerancePercent", defaults.squareTolerancePercent).toInt();
-    parameters.splitsByCamera = value("splitsByCamera", legacyCameraAndLens).toBool();
-    parameters.splitsByLens = value("splitsByLens", legacyCameraAndLens).toBool();
+    parameters.splitsByCamera = value("splitsByCamera", defaults.splitsByCamera).toBool();
+    parameters.splitsByLens = value("splitsByLens", defaults.splitsByLens).toBool();
     parameters.splitsByHashDistance = value("splitsByHashDistance", defaults.splitsByHashDistance).toBool();
     parameters.maximumHashDistance = value("maximumHashDistance", defaults.maximumHashDistance).toInt();
     parameters.splitsByColorDifference = value("splitsByColorDifference", defaults.splitsByColorDifference).toBool();
@@ -53,8 +51,5 @@ void GroupingSettings::save(const GroupingParameters& parameters)
     m_settings.setValue("splitsByColorDifference", parameters.splitsByColorDifference);
     m_settings.setValue("maximumColorDifferencePercent", parameters.maximumColorDifferencePercent);
     m_settings.setValue("groupsExactDuplicates", parameters.groupsExactDuplicates);
-    // Keys of the previous version, read by load() only until the first save.
-    m_settings.remove("splitsOrientations");
-    m_settings.remove("splitsCamerasAndLenses");
     m_settings.endGroup();
 }

@@ -77,22 +77,6 @@ private slots:
         QSettings settings(settingsPath(), QSettings::IniFormat);
         compare(GroupingSettings(settings).load(), everyValueChanged());
     }
-
-    void readsPreviousSwitchesUntilSaved()
-    {
-        QSettings settings(settingsPath(), QSettings::IniFormat);
-        settings.setValue("grouping/splitsOrientations", false);
-        settings.setValue("grouping/splitsCamerasAndLenses", false);
-
-        const GroupingParameters loaded = GroupingSettings(settings).load();
-        QVERIFY(!loaded.splitsByOrientation);
-        QVERIFY(!loaded.splitsByCamera);
-        QVERIFY(!loaded.splitsByLens);
-
-        GroupingSettings(settings).save(GroupingParameters{});
-        QVERIFY(!settings.contains("grouping/splitsOrientations"));
-        QVERIFY(!settings.contains("grouping/splitsCamerasAndLenses"));
-    }
 };
 
 QTEST_GUILESS_MAIN(GroupingSettingsTest)
