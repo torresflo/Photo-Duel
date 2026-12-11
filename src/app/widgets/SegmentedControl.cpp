@@ -32,6 +32,12 @@ void SegmentedControl::setSegmentText(int index, const QString& text)
         button->setText(text);
 }
 
+void SegmentedControl::setSegmentEnabled(int index, bool enabled)
+{
+    if (QAbstractButton* button = m_buttons->button(index))
+        button->setEnabled(enabled);
+}
+
 void SegmentedControl::setCurrentIndex(int index)
 {
     if (QAbstractButton* button = m_buttons->button(index))

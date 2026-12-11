@@ -47,23 +47,29 @@ void GroupView::setGroup(const PhotoGroup& group)
 {
     startTransition();
     m_photoIndexes = m_photos ? group.photoIndexes : QList<qsizetype>();
+    m_championPosition = suggestedPosition();
     m_currentPosition = 0;
+    if (viewMode() == ViewMode::Duel)
+        m_currentPosition = challengerCycle().firstFrom(0).value_or(m_championPosition);
     m_zoom = ZoomState{};
     m_fittedImages.clear();
     requestVisibleImages();
     updateCursor();
     update();
     if (!m_photoIndexes.isEmpty())
-        emit currentPhotoChanged(m_photoIndexes.first(), 0, m_photoIndexes.size());
+        emit currentPhotoChanged(m_photoIndexes[m_currentPosition], m_currentPosition, m_photoIndexes.size());
+    emit viewModeChanged(viewMode());
 }
 
 ImageLevel GroupView::levelForGroupSize(qsizetype photoCount) const
 {
-    const QList<QRect> grid = ComparisonGeometry::tileRects(photoCount, tileArea(), defaultAspectRatio, tileSpacing);
+    const bool showsDuel = m_mode == ViewMode::Duel && photoCount >= minimumDuelPhotoCount;
+    const qsizetype tileCount = showsDuel ? duelTileCount : photoCount;
+    const QList<QRect> grid = ComparisonGeometry::tileRects(tileCount, tileArea(), defaultAspectRatio, tileSpacing);
     if (grid.isEmpty())
         return ImageLevel::Thumbnail;
     const QRectF fitted = ComparisonGeometry::fittedRect(grid.first(), QSizeF(defaultAspectRatio, 1.0));
-    return neededLevel(fitted, photoCount);
+    return neededLevel(fitted, tileCount);
 }
 
 const QList<qsizetype>& GroupView::photoIndexes() const
@@ -78,29 +84,76 @@ std::optional<qsizetype> GroupView::currentPhotoIndex() const
     return m_photoIndexes[m_currentPosition];
 }
 
+std::optional<qsizetype> GroupView::championPhotoIndex() const
+{
+    if (viewMode() != ViewMode::Duel || m_photoIndexes.isEmpty())
+        return std::nullopt;
+    return m_photoIndexes[m_championPosition];
+}
+
 void GroupView::selectPhoto(qsizetype photoIndex)
 {
     const qsizetype position = m_photoIndexes.indexOf(photoIndex);
-    if (position >= 0)
+    if (position < 0)
+        return;
+    if (viewMode() != ViewMode::Duel)
         setCurrentPosition(position);
+    else if (position != m_championPosition)
+        showChallenger(challengerCycle().firstFrom(position));
 }
 
 void GroupView::selectNextPhoto()
 {
-    setCurrentPosition(wrappedPosition(m_currentPosition + 1));
+    if (viewMode() == ViewMode::Duel)
+        showChallenger(challengerCycle().next(m_currentPosition));
+    else
+        setCurrentPosition(wrappedPosition(m_currentPosition + 1));
 }
 
 void GroupView::selectPreviousPhoto()
 {
-    setCurrentPosition(wrappedPosition(m_currentPosition - 1));
+    if (viewMode() == ViewMode::Duel)
+        showChallenger(challengerCycle().previous(m_currentPosition));
+    else
+        setCurrentPosition(wrappedPosition(m_currentPosition - 1));
 }
 
-void GroupView::toggleSingleMode()
+GroupView::ViewMode GroupView::viewMode() const
 {
-    m_singleMode = !m_singleMode;
-    m_fittedImages.clear();
-    requestVisibleImages();
-    update();
+    // Duel mode stays chosen across groups, but a group too small for it is shown as a grid.
+    if (m_mode == ViewMode::Duel && !canDuel())
+        return ViewMode::Grid;
+    return m_mode;
+}
+
+bool GroupView::canDuel() const
+{
+    return m_photoIndexes.size() >= minimumDuelPhotoCount;
+}
+
+void GroupView::setViewMode(ViewMode mode)
+{
+    if (mode == m_mode)
+        return;
+    if (mode != ViewMode::Duel) {
+        setMode(mode);
+        return;
+    }
+    if (!canDuel())
+        return;
+    m_championPosition = suggestedPosition();
+    setMode(ViewMode::Duel);
+    keepChallengerValid();
+}
+
+void GroupView::lockCurrentPhoto()
+{
+    if (!canDuel())
+        return;
+    const qsizetype challenger = viewMode() == ViewMode::Duel ? m_championPosition : m_currentPosition;
+    m_championPosition = m_currentPosition;
+    setMode(ViewMode::Duel);
+    showChallenger(challengerCycle().firstFrom(challenger));
 }
 
 void GroupView::toggleActualSize()
@@ -139,6 +192,7 @@ void GroupView::paintEvent(QPaintEvent*)
     const QList<Tile> visibleTiles = tiles();
     for (const Tile& tile : visibleTiles)
         paintTile(painter, tile, visibleTiles.size());
+    paintNoChallenger(painter);
     paintTransition(painter);
 }
 
@@ -160,7 +214,8 @@ void GroupView::mousePressEvent(QMouseEvent* event)
     const std::optional<Tile> tile = tileAt(event->position().toPoint());
     if (!tile || event->button() != Qt::LeftButton)
         return;
-    setCurrentPosition(tile->position);
+    if (viewMode() != ViewMode::Duel)
+        setCurrentPosition(tile->position);
     m_dragTile = tile;
     m_lastDragPosition = event->position().toPoint();
     updateCursor();
@@ -190,18 +245,49 @@ void GroupView::mouseDoubleClickEvent(QMouseEvent*)
 
 QList<GroupView::Tile> GroupView::tiles() const
 {
-    QList<Tile> result;
     if (m_photoIndexes.isEmpty())
-        return result;
-    if (m_singleMode)
+        return {};
+    switch (viewMode()) {
+    case ViewMode::Single:
         return {currentTile()};
+    case ViewMode::Duel:
+        return duelTiles();
+    case ViewMode::Grid:
+        break;
+    }
+    return gridTiles();
+}
 
-    const QSizeF firstSize = imageSize(m_photoIndexes.first());
-    const double aspectRatio = firstSize.width() / firstSize.height();
-    const QList<QRect> bounds = ComparisonGeometry::tileRects(m_photoIndexes.size(), tileArea(), aspectRatio, tileSpacing);
+QList<GroupView::Tile> GroupView::gridTiles() const
+{
+    QList<Tile> result;
+    const QList<QRect> bounds = ComparisonGeometry::tileRects(m_photoIndexes.size(), tileArea(),
+                                                              aspectRatio(m_photoIndexes.first()), tileSpacing);
     for (qsizetype position = 0; position < bounds.size(); ++position)
         result.append(Tile{position, m_photoIndexes[position], bounds[position]});
     return result;
+}
+
+QList<GroupView::Tile> GroupView::duelTiles() const
+{
+    const QList<QRect> bounds = duelBounds();
+    if (bounds.size() < duelTileCount)
+        return {};
+    QList<Tile> result{Tile{m_championPosition, m_photoIndexes[m_championPosition], bounds[0]}};
+    if (hasChallenger())
+        result.append(Tile{m_currentPosition, m_photoIndexes[m_currentPosition], bounds[1]});
+    return result;
+}
+
+QList<QRect> GroupView::duelBounds() const
+{
+    return ComparisonGeometry::tileRects(duelTileCount, tileArea(), aspectRatio(m_photoIndexes[m_championPosition]),
+                                         tileSpacing);
+}
+
+bool GroupView::hasChallenger() const
+{
+    return m_currentPosition != m_championPosition;
 }
 
 QRect GroupView::tileArea() const
@@ -221,9 +307,15 @@ std::optional<GroupView::Tile> GroupView::tileAt(const QPoint& point) const
 
 GroupView::Tile GroupView::currentTile() const
 {
-    if (m_singleMode)
+    switch (viewMode()) {
+    case ViewMode::Single:
         return Tile{m_currentPosition, m_photoIndexes[m_currentPosition], rect()};
-    return tiles().value(m_currentPosition);
+    case ViewMode::Duel:
+        return duelTiles().value(hasChallenger() ? 1 : 0);
+    case ViewMode::Grid:
+        break;
+    }
+    return gridTiles().value(m_currentPosition);
 }
 
 QSizeF GroupView::imageSize(qsizetype photoIndex) const
@@ -233,6 +325,12 @@ QSizeF GroupView::imageSize(qsizetype photoIndex) const
         return oriented;
     const QImage available = m_images.bestAvailableImage(photoIndex, ImageLevel::Thumbnail);
     return available.isNull() ? QSizeF(defaultAspectRatio, 1.0) : QSizeF(available.size());
+}
+
+double GroupView::aspectRatio(qsizetype photoIndex) const
+{
+    const QSizeF size = imageSize(photoIndex);
+    return size.width() / size.height();
 }
 
 ImageLevel GroupView::neededLevel(const QRectF& display, qsizetype tileCount) const
@@ -253,11 +351,26 @@ void GroupView::requestVisibleImages()
         const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
         const ImageLevel level = neededLevel(display, visibleTiles.size());
         m_images.request(tile.photoIndex, level, RequestPriority::Visible);
-        if (!m_singleMode)
-            continue;
-        for (const qsizetype neighbor : {tile.position + 1, tile.position - 1})
-            m_images.request(m_photoIndexes[wrappedPosition(neighbor)], level, RequestPriority::Prefetch);
+        for (const qsizetype position : prefetchPositions(tile))
+            m_images.request(m_photoIndexes[position], level, RequestPriority::Prefetch);
     }
+}
+
+QList<qsizetype> GroupView::prefetchPositions(const Tile& tile) const
+{
+    switch (viewMode()) {
+    case ViewMode::Single:
+        return {wrappedPosition(tile.position + 1), wrappedPosition(tile.position - 1)};
+    case ViewMode::Duel: {
+        if (tile.position != m_currentPosition || !hasChallenger())
+            return {};
+        const ChallengerCycle cycle = challengerCycle();
+        return {cycle.next(tile.position).value_or(tile.position), cycle.previous(tile.position).value_or(tile.position)};
+    }
+    case ViewMode::Grid:
+        break;
+    }
+    return {};
 }
 
 qsizetype GroupView::wrappedPosition(qsizetype position) const
@@ -274,10 +387,46 @@ void GroupView::setCurrentPosition(qsizetype position)
     if (clamped == m_currentPosition)
         return;
     m_currentPosition = clamped;
-    if (m_singleMode)
+    if (viewMode() != ViewMode::Grid)
         requestVisibleImages();
     update();
     emit currentPhotoChanged(m_photoIndexes[m_currentPosition], m_currentPosition, m_photoIndexes.size());
+}
+
+void GroupView::setMode(ViewMode mode)
+{
+    m_mode = mode;
+    m_fittedImages.clear();
+    requestVisibleImages();
+    update();
+    emit viewModeChanged(viewMode());
+}
+
+qsizetype GroupView::suggestedPosition() const
+{
+    if (m_photoIndexes.isEmpty())
+        return 0;
+    const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes);
+    return best ? m_photoIndexes.indexOf(*best) : 0;
+}
+
+ChallengerCycle GroupView::challengerCycle() const
+{
+    QList<Decision> decisions;
+    for (const qsizetype photoIndex : m_photoIndexes)
+        decisions.append(m_session.decision(photoIndex));
+    return ChallengerCycle(decisions, m_championPosition);
+}
+
+void GroupView::showChallenger(std::optional<qsizetype> position)
+{
+    // Without any challenger left, the champion becomes the current photo, so keys decide it.
+    setCurrentPosition(position.value_or(m_championPosition));
+}
+
+void GroupView::keepChallengerValid()
+{
+    showChallenger(challengerCycle().firstFrom(m_currentPosition));
 }
 
 void GroupView::zoomAt(const QPoint& point, double zoom)
@@ -314,6 +463,8 @@ void GroupView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
     }
     if (m_animatedPhotos.isEmpty())
         return;
+    if (viewMode() == ViewMode::Duel)
+        keepChallengerValid();
     m_decisionAnimation.stop();
     m_decisionAnimation.start();
     update();
@@ -334,14 +485,14 @@ void GroupView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCou
     const Decision decision = m_session.decision(tile.photoIndex);
     paintImage(painter, tile, tileCount);
     const QRect imageRect = visibleImageRect(tile);
-    if (decision == Decision::Reject && !m_singleMode) {
+    if (decision == Decision::Reject && viewMode() == ViewMode::Grid) {
         QColor fade = palette().color(QPalette::Window);
         fade.setAlpha(rejectedFadeAlpha);
         painter.fillRect(imageRect, fade);
     }
     if (decision == Decision::Keep)
         paintKeptBorder(painter, imageRect);
-    if (tile.position == m_currentPosition && !m_singleMode)
+    if (tile.position == m_currentPosition && viewMode() != ViewMode::Single)
         paintSelection(painter, imageRect);
     if (m_showsOverlays)
         TileOverlayPainter(painter).paint(imageRect, overlay(tile, decision));
@@ -384,6 +535,7 @@ TileOverlay GroupView::overlay(const Tile& tile, Decision decision) const
     if (tile.position < numberedPhotoCount)
         overlay.shortcutNumber = static_cast<int>(tile.position) + 1;
     overlay.isSuggested = BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes) == tile.photoIndex;
+    overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_championPosition;
     overlay.decision = decision;
     overlay.decisionScale = decisionScale(tile.photoIndex);
     overlay.fileName = QFileInfo(photo.file.path).fileName();
@@ -416,6 +568,17 @@ void GroupView::paintTransition(QPainter& painter) const
     painter.save();
     painter.setOpacity(m_transitionAnimation.currentValue().toDouble());
     painter.drawPixmap(0, 0, m_previousFrame);
+    painter.restore();
+}
+
+void GroupView::paintNoChallenger(QPainter& painter) const
+{
+    if (viewMode() != ViewMode::Duel || m_photoIndexes.isEmpty() || hasChallenger())
+        return;
+    painter.save();
+    painter.setPen(palette().color(QPalette::PlaceholderText));
+    painter.drawText(duelBounds().value(1), Qt::AlignCenter | Qt::TextWordWrap,
+                     tr("No other photo to compare\nK / X decide the locked photo"));
     painter.restore();
 }
 

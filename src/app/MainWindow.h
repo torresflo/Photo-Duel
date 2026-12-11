@@ -2,6 +2,7 @@
 
 #include "culling/Decision.h"
 #include "analysis/FolderAnalyzer.h"
+#include "GroupView.h"
 #include "models/GroupFilterModel.h"
 #include "grouping/GroupingParameters.h"
 #include "trash/TrashOperation.h"
@@ -17,7 +18,6 @@
 class CullingSession;
 class EmptyStateView;
 class GroupListModel;
-class GroupView;
 class HeaderBar;
 class PhotoImageCache;
 class QActionGroup;
@@ -64,12 +64,16 @@ private:
     QAction* m_showAllAction = nullptr;
     QAction* m_overlaysAction = nullptr;
     QAction* m_hintBarAction = nullptr;
+    QAction* m_gridModeAction = nullptr;
+    QAction* m_singleModeAction = nullptr;
+    QAction* m_duelModeAction = nullptr;
     QActionGroup* m_themeActions = nullptr;
     QStackedWidget* m_pages = nullptr;
     EmptyStateView* m_welcome = nullptr;
     QWidget* m_workspace = nullptr;
     HeaderBar* m_header = nullptr;
     SegmentedControl* m_filterControl = nullptr;
+    SegmentedControl* m_viewModeControl = nullptr;
     QSplitter* m_splitter = nullptr;
     QListView* m_groupList = nullptr;
     QStackedWidget* m_viewStack = nullptr;
@@ -91,6 +95,7 @@ private:
     SegmentedControl* createFilterControl();
     QListView* createGroupList();
     QWidget* createViewArea();
+    SegmentedControl* createViewModeControl();
     ShortcutHintBar* createHintBar();
     void setHintBarVisible(bool visible);
     void createStatusBar();
@@ -138,12 +143,17 @@ private:
     void prefetchNeighborGroups(int row);
     void setGroupFilter(GroupFilterModel::Filter filter);
     void selectClosestGroup(int sourceRow);
+    void chooseViewMode(GroupView::ViewMode mode);
+    void showViewMode(GroupView::ViewMode mode);
+    void lockCurrentPhoto();
+    bool ensureDuelAvailable();
 
     void decideCurrentPhoto(Decision decision);
     void cycleCurrentDecision();
     void keepOnlyPhoto(qsizetype position);
     void keepSuggestedPhoto();
     void decideUndecidedPhotos(Decision decision);
+    void rightWins();
     void applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text);
     void revealCommand(int commandIndex);
 

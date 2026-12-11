@@ -12,7 +12,7 @@ class HeaderBar : public QWidget
     Q_OBJECT
 
 public:
-    explicit HeaderBar(QAction& applyAction, QWidget* parent = nullptr);
+    HeaderBar(QAction& applyAction, QWidget& viewModeControl, QWidget* parent = nullptr);
 
     void setFolder(const QString& folderPath);
     void setStatus(const QString& text);

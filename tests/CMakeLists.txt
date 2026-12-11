@@ -36,6 +36,7 @@ add_photo_duel_test(culling ComparisonGeometryTest)
 add_photo_duel_test(culling DecisionStoreTest)
 add_photo_duel_test(culling CullingSessionTest)
 add_photo_duel_test(culling BestPhotoPickerTest)
+add_photo_duel_test(culling ChallengerCycleTest)
 
 add_photo_duel_test(trash TrashPlanTest)
 add_photo_duel_test(trash TrashOperationTest)

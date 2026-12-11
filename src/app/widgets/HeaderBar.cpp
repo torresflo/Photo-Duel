@@ -9,7 +9,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-HeaderBar::HeaderBar(QAction& applyAction, QWidget* parent)
+HeaderBar::HeaderBar(QAction& applyAction, QWidget& viewModeControl, QWidget* parent)
     : QWidget(parent)
 {
     setAttribute(Qt::WA_StyledBackground);
@@ -18,6 +18,7 @@ HeaderBar::HeaderBar(QAction& applyAction, QWidget* parent)
     content->setContentsMargins(16, 10, 16, 10);
     content->setSpacing(24);
     content->addWidget(createFolderColumn(), 1);
+    content->addWidget(&viewModeControl, 0, Qt::AlignVCenter);
     content->addWidget(createGroupProgressColumn());
     content->addWidget(createDecisionCounts());
     content->addWidget(createApplyButton(applyAction));

@@ -155,11 +155,14 @@ void MainWindow::createViews()
 
     connect(m_groupList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWindow::showGroup);
     connect(m_groupView, &GroupView::currentPhotoChanged, this, &MainWindow::showPhotoInformation);
+    connect(m_groupView, &GroupView::viewModeChanged, this, &MainWindow::showViewMode);
+    showViewMode(m_groupView->viewMode());
 }
 
 QWidget* MainWindow::createWorkspace()
 {
-    m_header = new HeaderBar(*m_applyAction);
+    m_viewModeControl = createViewModeControl();
+    m_header = new HeaderBar(*m_applyAction, *m_viewModeControl);
     m_splitter = new QSplitter;
     m_splitter->addWidget(createGroupPanel());
     m_splitter->addWidget(createViewArea());
@@ -195,6 +198,19 @@ QWidget* MainWindow::createViewArea()
     return area;
 }
 
+SegmentedControl* MainWindow::createViewModeControl()
+{
+    // Segments follow the order of GroupView::ViewMode.
+    auto* control = new SegmentedControl;
+    const QList<QAction*> actions{m_duelModeAction, m_singleModeAction, m_gridModeAction};
+    const QStringList texts{tr("Duel"), tr("Single"), tr("Grid")};
+    for (int index = 0; index < actions.size(); ++index) {
+        control->addSegment(actions[index]);
+        control->setSegmentText(index, texts[index]);
+    }
+    return control;
+}
+
 ShortcutHintBar* MainWindow::createHintBar()
 {
     // Ordered by importance: the bar drops the last ones when it is too narrow.
@@ -206,8 +222,8 @@ ShortcutHintBar* MainWindow::createHintBar()
         {{"Ctrl+Z"}, tr("undo")},
         {{"↑", "↓"}, tr("group")},
         {{"←", "→"}, tr("photo")},
+        {{"D", "F", "G"}, tr("duel / single / grid")},
         {{"Z"}, tr("zoom")},
-        {{"F"}, tr("single photo")},
         {{"H"}, tr("hide overlays")},
     };
     return new ShortcutHintBar(hints, {{"?"}, tr("all shortcuts")});
@@ -309,6 +325,7 @@ void MainWindow::createDecideMenu()
     addShortcutAction(decideMenu, tr("Keep"), {Qt::Key_K}, [this] { decideCurrentPhoto(Decision::Keep); });
     addShortcutAction(decideMenu, tr("Reject"), {Qt::Key_X}, [this] { decideCurrentPhoto(Decision::Reject); });
     addShortcutAction(decideMenu, tr("Cycle Undecided / Keep / Reject"), {Qt::Key_Space}, [this] { cycleCurrentDecision(); });
+    addShortcutAction(decideMenu, tr("Right Wins: Reject Left, Lock Right"), {Qt::Key_W}, [this] { rightWins(); });
     decideMenu->addSeparator();
     QMenu* keepOnlyMenu = decideMenu->addMenu(tr("Keep Only Photo N, Reject Others, Next Group"));
     for (int position = 0; position < numberedPhotoCount; ++position) {
@@ -340,7 +357,13 @@ void MainWindow::createNavigateMenu()
 void MainWindow::createViewMenu()
 {
     QMenu* viewMenu = menuBar()->addMenu(tr("&View"));
-    addShortcutAction(viewMenu, tr("Single Photo / Grid"), {Qt::Key_F}, [this] { m_groupView->toggleSingleMode(); });
+    m_duelModeAction = addShortcutAction(viewMenu, tr("Duel"), {Qt::Key_D},
+                                         [this] { chooseViewMode(GroupView::ViewMode::Duel); });
+    m_singleModeAction = addShortcutAction(viewMenu, tr("Single Photo"), {Qt::Key_F},
+                                           [this] { chooseViewMode(GroupView::ViewMode::Single); });
+    m_gridModeAction = addShortcutAction(viewMenu, tr("Grid"), {Qt::Key_G},
+                                         [this] { chooseViewMode(GroupView::ViewMode::Grid); });
+    addShortcutAction(viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab}, [this] { lockCurrentPhoto(); });
     addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_groupView->toggleActualSize(); });
     addShortcutAction(viewMenu, tr("Fit"), {Qt::Key_Escape}, [this] { m_groupView->resetZoom(); });
     m_overlaysAction = addShortcutAction(viewMenu, tr("Show Photo Overlays"), {Qt::Key_H},
@@ -348,7 +371,7 @@ void MainWindow::createViewMenu()
     m_overlaysAction->setCheckable(true);
     m_overlaysAction->setChecked(true);
     viewMenu->addSeparator();
-    m_groupingSettingsAction = addShortcutAction(viewMenu, tr("Grouping Settings…"), {Qt::Key_G}, [this] { showGroupingSettings(); });
+    m_groupingSettingsAction = addShortcutAction(viewMenu, tr("Grouping Settings…"), {Qt::Key_S}, [this] { showGroupingSettings(); });
     addShortcutAction(viewMenu, tr("Keyboard Shortcuts…"), {Qt::Key_Question, Qt::Key_F1}, [this] { showKeyboardShortcuts(); });
     m_showToDoAction = addShortcutAction(viewMenu, tr("Show Groups To Do"), {Qt::CTRL | Qt::Key_1},
                                          [this] { setGroupFilter(GroupFilterModel::Filter::ToDo); });
@@ -681,11 +704,43 @@ void MainWindow::selectClosestGroup(int sourceRow)
     selectGroup(rowCount - 1);
 }
 
+void MainWindow::chooseViewMode(GroupView::ViewMode mode)
+{
+    if (mode == GroupView::ViewMode::Duel && !ensureDuelAvailable())
+        return;
+    m_groupView->setViewMode(mode);
+}
+
+void MainWindow::showViewMode(GroupView::ViewMode mode)
+{
+    m_viewModeControl->setCurrentIndex(static_cast<int>(mode));
+    m_viewModeControl->setSegmentEnabled(static_cast<int>(GroupView::ViewMode::Duel), m_groupView->canDuel());
+}
+
+void MainWindow::lockCurrentPhoto()
+{
+    if (ensureDuelAvailable())
+        m_groupView->lockCurrentPhoto();
+}
+
+bool MainWindow::ensureDuelAvailable()
+{
+    if (m_groupView->canDuel())
+        return true;
+    if (!m_groupView->photoIndexes().isEmpty())
+        m_toast->showMessage(tr("Duel mode needs at least 3 photos"));
+    return false;
+}
+
 void MainWindow::decideCurrentPhoto(Decision decision)
 {
     const std::optional<qsizetype> photoIndex = m_groupView->currentPhotoIndex();
-    if (photoIndex)
-        applyDecisions({{*photoIndex, decision}}, decision == Decision::Keep ? tr("Keep") : tr("Reject"));
+    if (!photoIndex)
+        return;
+    applyDecisions({{*photoIndex, decision}}, decision == Decision::Keep ? tr("Keep") : tr("Reject"));
+    // In a duel, a rejected challenger is already replaced; a kept one stays until moved past.
+    if (m_groupView->championPhotoIndex() && m_groupView->currentPhotoIndex() == photoIndex)
+        m_groupView->selectNextPhoto();
 }
 
 void MainWindow::cycleCurrentDecision()
@@ -741,6 +796,21 @@ void MainWindow::decideUndecidedPhotos(Decision decision)
                              .arg(currentGroupNumber())
                              .arg(photos, decision == Decision::Keep ? tr("kept") : tr("rejected")));
     advanceToNextGroup();
+}
+
+void MainWindow::rightWins()
+{
+    if (!ensureDuelAvailable())
+        return;
+    const std::optional<qsizetype> champion = m_groupView->championPhotoIndex();
+    if (!champion) {
+        m_toast->showMessage(tr("Press D to compare two photos"));
+        return;
+    }
+    if (m_groupView->currentPhotoIndex() == champion)
+        return;
+    applyDecisions({{*champion, Decision::Reject}}, tr("Right Wins"));
+    m_groupView->lockCurrentPhoto();
 }
 
 void MainWindow::applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text)

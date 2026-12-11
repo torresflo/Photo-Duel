@@ -124,6 +124,10 @@ SegmentedControl QPushButton:hover {
     color: @text;
 }
 
+SegmentedControl QPushButton:disabled {
+    color: @disabledText;
+}
+
 SegmentedControl QPushButton:checked {
     background: @accent;
     color: @accentText;

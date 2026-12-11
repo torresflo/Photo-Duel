@@ -50,8 +50,13 @@ void TileOverlayPainter::paintTopChips(const QRect& imageRect, const TileOverlay
     }
     if (overlay.isSuggested) {
         const QString text = "★";
-        ChipPainter::paint(m_painter, QRect(position, ChipPainter::size(m_painter.fontMetrics(), text)), text,
-                           suggestionChipStyle());
+        const QRect rect(position, ChipPainter::size(m_painter.fontMetrics(), text));
+        ChipPainter::paint(m_painter, rect, text, suggestionChipStyle());
+        position.rx() += rect.width() + margin / 2;
+    }
+    if (overlay.isLocked) {
+        const QString text = "🔒";
+        ChipPainter::paint(m_painter, QRect(position, ChipPainter::size(m_painter.fontMetrics(), text)), text, chipStyle());
     }
 }
 

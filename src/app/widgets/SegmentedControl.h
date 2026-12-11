@@ -15,6 +15,7 @@ public:
 
     void addSegment(QAction* action);
     void setSegmentText(int index, const QString& text);
+    void setSegmentEnabled(int index, bool enabled);
     void setCurrentIndex(int index);
 
 private:

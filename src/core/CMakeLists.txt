@@ -8,6 +8,8 @@ add_library(PhotoDuelCore STATIC
     analysis/PhotoRecord.h
     culling/BestPhotoPicker.cpp
     culling/BestPhotoPicker.h
+    culling/ChallengerCycle.cpp
+    culling/ChallengerCycle.h
     culling/ComparisonGeometry.cpp
     culling/ComparisonGeometry.h
     culling/CullingSession.cpp

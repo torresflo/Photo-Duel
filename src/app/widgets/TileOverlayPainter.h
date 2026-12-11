@@ -14,6 +14,7 @@ struct TileOverlay
 {
     std::optional<int> shortcutNumber;
     bool isSuggested = false;
+    bool isLocked = false;
     Decision decision = Decision::Undecided;
     double decisionScale = 1.0;
     QString fileName;
