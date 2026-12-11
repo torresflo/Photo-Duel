@@ -15,11 +15,10 @@ HeaderBar::HeaderBar(QAction& applyAction, QWidget& viewModeControl, QWidget* pa
     setAttribute(Qt::WA_StyledBackground);
 
     auto* content = new QHBoxLayout;
-    content->setContentsMargins(16, 10, 16, 10);
+    content->setContentsMargins(16, 4, 16, 4);
     content->setSpacing(24);
     content->addWidget(createFolderColumn(), 1);
-    content->addWidget(&viewModeControl, 0, Qt::AlignVCenter);
-    content->addWidget(createGroupProgressColumn());
+    content->addLayout(createNavigationSection(viewModeControl));
     content->addWidget(createDecisionCounts());
     content->addWidget(createApplyButton(applyAction));
 
@@ -95,6 +94,16 @@ QWidget* HeaderBar::createFolderColumn()
     layout->addWidget(m_folderLabel);
     layout->addWidget(m_statusLabel);
     return column;
+}
+
+QHBoxLayout* HeaderBar::createNavigationSection(QWidget& viewModeControl)
+{
+    auto* section = new QHBoxLayout;
+    section->setAlignment(Qt::AlignVCenter);
+    section->setSpacing(24);
+    section->addWidget(&viewModeControl, 0, Qt::AlignBottom);
+    section->addWidget(createGroupProgressColumn(), 0, Qt::AlignBottom);
+    return section;
 }
 
 QWidget* HeaderBar::createGroupProgressColumn()

@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class QAction;
+class QHBoxLayout;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -34,6 +35,7 @@ private:
     QProgressBar* m_analysisProgressBar = nullptr;
 
     QWidget* createFolderColumn();
+    QHBoxLayout* createNavigationSection(QWidget& viewModeControl);
     QWidget* createGroupProgressColumn();
     QWidget* createDecisionCounts();
     QPushButton* createApplyButton(QAction& applyAction);
