@@ -37,6 +37,22 @@ qt_add_resources(PhotoDuel "theme"
     FILES theme/Theme.qss
 )
 
+qt_add_resources(PhotoDuel "icons"
+    PREFIX "/"
+    FILES
+        icons/PhotoDuel-16.png
+        icons/PhotoDuel-24.png
+        icons/PhotoDuel-32.png
+        icons/PhotoDuel-48.png
+        icons/PhotoDuel-64.png
+        icons/PhotoDuel-128.png
+        icons/PhotoDuel-256.png
+)
+
+if(WIN32)
+    target_sources(PhotoDuel PRIVATE PhotoDuel.rc)
+endif()
+
 target_include_directories(PhotoDuel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(PhotoDuel PRIVATE PhotoDuelCore Qt6::Widgets)
 target_compile_options(PhotoDuel PRIVATE -Wall -Wextra -Wpedantic)

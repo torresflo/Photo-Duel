@@ -1,12 +1,18 @@
 #include "MainWindow.h"
 
 #include <QApplication>
+#include <QIcon>
 
 int main(int argc, char* argv[])
 {
     QApplication application(argc, argv);
     QApplication::setApplicationName("Photo Duel");
     QApplication::setOrganizationName("Photo Duel");
+
+    QIcon applicationIcon;
+    for (const int size : {16, 24, 32, 48, 64, 128, 256})
+        applicationIcon.addFile(QString(":/icons/PhotoDuel-%1.png").arg(size));
+    QApplication::setWindowIcon(applicationIcon);
 
     MainWindow window;
     window.show();
