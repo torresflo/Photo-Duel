@@ -532,8 +532,7 @@ TileOverlay GroupView::overlay(const Tile& tile, Decision decision) const
     const PhotoRecord& photo = (*m_photos)[tile.photoIndex];
     const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
     TileOverlay overlay;
-    if (tile.position < numberedPhotoCount)
-        overlay.shortcutNumber = static_cast<int>(tile.position) + 1;
+    overlay.photoNumber = static_cast<int>(tile.position) + 1;
     overlay.isSuggested = BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes) == tile.photoIndex;
     overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_championPosition;
     overlay.decision = decision;

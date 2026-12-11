@@ -12,7 +12,7 @@ class QPainter;
 
 struct TileOverlay
 {
-    std::optional<int> shortcutNumber;
+    int photoNumber = 0;
     bool isSuggested = false;
     bool isLocked = false;
     Decision decision = Decision::Undecided;

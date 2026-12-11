@@ -42,12 +42,10 @@ void TileOverlayPainter::paintTopChips(const QRect& imageRect, const TileOverlay
     font.setBold(true);
     m_painter.setFont(font);
     QPoint position = imageRect.topLeft() + QPoint(margin, margin);
-    if (overlay.shortcutNumber) {
-        const QString text = QString::number(*overlay.shortcutNumber);
-        const QRect rect(position, ChipPainter::size(m_painter.fontMetrics(), text));
-        ChipPainter::paint(m_painter, rect, text, chipStyle());
-        position.rx() += rect.width() + margin / 2;
-    }
+    const QString numberText = QString::number(overlay.photoNumber);
+    const QRect numberRect(position, ChipPainter::size(m_painter.fontMetrics(), numberText));
+    ChipPainter::paint(m_painter, numberRect, numberText, chipStyle());
+    position.rx() += numberRect.width() + margin / 2;
     if (overlay.isSuggested) {
         const QString text = "★";
         const QRect rect(position, ChipPainter::size(m_painter.fontMetrics(), text));

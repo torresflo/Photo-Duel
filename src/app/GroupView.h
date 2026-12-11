@@ -80,7 +80,6 @@ private:
     static constexpr int maximumFullResolutionTiles = 9;
     static constexpr double wheelZoomStep = 1.25;
     static constexpr double defaultAspectRatio = 4.0 / 3.0;
-    static constexpr int numberedPhotoCount = 9;
     static constexpr qsizetype duelTileCount = 2;
     static constexpr qsizetype minimumDuelPhotoCount = 3;
     static constexpr int rejectedFadeAlpha = 160;
