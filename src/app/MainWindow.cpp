@@ -43,7 +43,7 @@
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
 {
-    setWindowTitle("Photo-Duel");
+    setWindowTitle("Photo Duel");
     resize(1400, 900);
 
     m_theme = new Theme(this);
@@ -77,7 +77,7 @@ void MainWindow::openFolder(const QString& folderPath)
 {
     stopAnalysis();
     QSettings().setValue("lastFolder", folderPath);
-    setWindowTitle(QString("%1 — Photo-Duel").arg(QFileInfo(folderPath).fileName()));
+    setWindowTitle(QString("Photo Duel - %1").arg(QFileInfo(folderPath).fileName()));
     m_header->setFolder(folderPath);
     m_header->setStatus(tr("Reading photos…"));
     m_pages->setCurrentWidget(m_workspace);
@@ -125,7 +125,7 @@ void MainWindow::showWelcome()
         m_reopenAction->setText(tr("Reopen %1").arg(lastFolder.fileName().replace('&', "&&")));
         actions.append(m_reopenAction);
     }
-    m_welcome->setContent(tr("Photo-Duel"),
+    m_welcome->setContent(tr("Photo Duel"),
                           tr("Open a folder: its similar photos are grouped, then you keep the best of each group "
                              "from the keyboard. Press ? to see every shortcut."),
                           actions);
@@ -845,7 +845,7 @@ void MainWindow::moveRejectedPhotosToTrash()
     if (!RecycleBin::isAvailable(m_analysis.folderPath)) {
         QMessageBox::warning(this, tr("Recycle Bin"),
                              tr("This folder is on a drive without Recycle Bin (network or removable drive). "
-                                "Photo-Duel never deletes files permanently, so nothing was moved."));
+                                "Photo Duel never deletes files permanently, so nothing was moved."));
         return;
     }
     if (!confirmTrash(plan))
@@ -971,7 +971,7 @@ void MainWindow::showEmptyState()
         m_emptyState->setContent(tr("Looking for similar photos…"), tr("Groups appear here as soon as they are found."));
     else if (m_analysis.photos.isEmpty())
         m_emptyState->setContent(tr("No photos in this folder"),
-                                 tr("Photo-Duel reads the JPEG and PNG photos at the top level of the folder."), {m_openAction});
+                                 tr("Photo Duel reads the JPEG and PNG photos at the top level of the folder."), {m_openAction});
     else if (m_groupListModel->rowCount() == 0)
         m_emptyState->setContent(tr("No similar photos found"),
                                  tr("No two photos of this folder are close enough to be grouped. "
