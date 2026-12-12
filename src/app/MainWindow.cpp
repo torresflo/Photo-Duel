@@ -106,6 +106,7 @@ void MainWindow::restoreSettings()
     m_splitter->setHandleWidth(1);
     m_parameters = GroupingSettings(settings).load();
     m_hintBarAction->setChecked(settings.value("view/shortcutHints", true).toBool());
+    m_fullScreenAction->setChecked(isFullScreen());
     setThemeMode(Theme::modeFromName(settings.value("appearance/theme").toString()));
 }
 
@@ -164,7 +165,8 @@ QWidget* MainWindow::createWorkspace()
     m_viewModeControl = createViewModeControl();
     m_header = new HeaderBar(*m_applyAction, *m_viewModeControl);
     m_splitter = new QSplitter;
-    m_splitter->addWidget(createGroupPanel());
+    m_groupPanel = createGroupPanel();
+    m_splitter->addWidget(m_groupPanel);
     m_splitter->addWidget(createViewArea());
     m_splitter->setStretchFactor(1, 1);
     m_splitter->setSizes({300, 1100});
@@ -225,6 +227,7 @@ ShortcutHintBar* MainWindow::createHintBar()
         {{"D", "F", "G"}, tr("duel / single / grid")},
         {{"Z"}, tr("zoom")},
         {{"H"}, tr("hide overlays")},
+        {{"F11"}, tr("full screen")},
     };
     return new ShortcutHintBar(hints, {{"?"}, tr("all shortcuts")});
 }
@@ -233,6 +236,22 @@ void MainWindow::setHintBarVisible(bool visible)
 {
     m_hintBar->setVisible(visible);
     QSettings().setValue("view/shortcutHints", visible);
+}
+
+void MainWindow::setFullScreen(bool fullScreen)
+{
+    setWindowState(windowState().setFlag(Qt::WindowFullScreen, fullScreen));
+    menuBar()->setVisible(!fullScreen);
+    statusBar()->setVisible(!fullScreen);
+    m_groupPanel->setVisible(!fullScreen);
+}
+
+void MainWindow::fitOrExitFullScreen()
+{
+    if (isFullScreen() && !m_groupView->isZoomed())
+        m_fullScreenAction->setChecked(false);
+    else
+        m_groupView->resetZoom();
 }
 
 QWidget* MainWindow::createGroupPanel()
@@ -284,6 +303,8 @@ void MainWindow::createMenus()
     createDecideMenu();
     createNavigateMenu();
     createViewMenu();
+    for (QAction* menuAction : menuBar()->actions())
+        addMenuActionsToWindow(*menuAction->menu());
 }
 
 void MainWindow::createFileMenu()
@@ -365,11 +386,15 @@ void MainWindow::createViewMenu()
                                          [this] { chooseViewMode(GroupView::ViewMode::Grid); });
     addShortcutAction(viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab}, [this] { lockCurrentPhoto(); });
     addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_groupView->toggleActualSize(); });
-    addShortcutAction(viewMenu, tr("Fit"), {Qt::Key_Escape}, [this] { m_groupView->resetZoom(); });
+    addShortcutAction(viewMenu, tr("Fit / Exit Full Screen"), {Qt::Key_Escape}, [this] { fitOrExitFullScreen(); });
     m_overlaysAction = addShortcutAction(viewMenu, tr("Show Photo Overlays"), {Qt::Key_H},
                                          [this] { m_groupView->setOverlaysVisible(m_overlaysAction->isChecked()); });
     m_overlaysAction->setCheckable(true);
     m_overlaysAction->setChecked(true);
+    m_fullScreenAction = viewMenu->addAction(tr("Full Screen"));
+    m_fullScreenAction->setShortcut(Qt::Key_F11);
+    m_fullScreenAction->setCheckable(true);
+    connect(m_fullScreenAction, &QAction::toggled, this, &MainWindow::setFullScreen);
     viewMenu->addSeparator();
     m_groupingSettingsAction = addShortcutAction(viewMenu, tr("Grouping Settings…"), {Qt::Key_S}, [this] { showGroupingSettings(); });
     addShortcutAction(viewMenu, tr("Keyboard Shortcuts…"), {Qt::Key_Question, Qt::Key_F1}, [this] { showKeyboardShortcuts(); });
@@ -402,6 +427,17 @@ void MainWindow::createThemeMenu(QMenu* viewMenu)
         action->setData(static_cast<int>(mode));
         m_themeActions->addAction(action);
         connect(action, &QAction::triggered, this, [this, mode] { setThemeMode(mode); });
+    }
+}
+
+void MainWindow::addMenuActionsToWindow(const QMenu& menu)
+{
+    // The shortcuts of a hidden menu bar stop firing: the window holds the actions too, for full screen.
+    for (QAction* action : menu.actions()) {
+        if (action->menu())
+            addMenuActionsToWindow(*action->menu());
+        else
+            addAction(action);
     }
 }
 

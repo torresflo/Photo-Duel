@@ -64,6 +64,7 @@ private:
     QAction* m_showAllAction = nullptr;
     QAction* m_overlaysAction = nullptr;
     QAction* m_hintBarAction = nullptr;
+    QAction* m_fullScreenAction = nullptr;
     QAction* m_gridModeAction = nullptr;
     QAction* m_singleModeAction = nullptr;
     QAction* m_duelModeAction = nullptr;
@@ -75,6 +76,7 @@ private:
     SegmentedControl* m_filterControl = nullptr;
     SegmentedControl* m_viewModeControl = nullptr;
     QSplitter* m_splitter = nullptr;
+    QWidget* m_groupPanel = nullptr;
     QListView* m_groupList = nullptr;
     QStackedWidget* m_viewStack = nullptr;
     GroupView* m_groupView = nullptr;
@@ -98,6 +100,8 @@ private:
     SegmentedControl* createViewModeControl();
     ShortcutHintBar* createHintBar();
     void setHintBarVisible(bool visible);
+    void setFullScreen(bool fullScreen);
+    void fitOrExitFullScreen();
     void createStatusBar();
     void createMenus();
     void createFileMenu();
@@ -106,6 +110,7 @@ private:
     void createNavigateMenu();
     void createViewMenu();
     void createThemeMenu(QMenu* viewMenu);
+    void addMenuActionsToWindow(const QMenu& menu);
     QAction* addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
                                const std::function<void()>& handler);
 

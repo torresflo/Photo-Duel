@@ -185,6 +185,11 @@ void GroupView::resetZoom()
     update();
 }
 
+bool GroupView::isZoomed() const
+{
+    return !m_zoom.isFitted();
+}
+
 void GroupView::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);

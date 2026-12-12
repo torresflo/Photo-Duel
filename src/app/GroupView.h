@@ -46,6 +46,7 @@ public:
     void lockCurrentPhoto();
     void toggleActualSize();
     void resetZoom();
+    bool isZoomed() const;
     void setOverlaysVisible(bool visible);
 
 signals:
