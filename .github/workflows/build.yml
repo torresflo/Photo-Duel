@@ -29,6 +29,9 @@ jobs:
           dir: 'C:\'
           tools: tools_mingw1310,qt.tools.win64_mingw1310 tools_ninja
           cache: true
+          # aqtinstall 3.3.0, the latest release, predates the Qt 6.11 repository layout.
+          # Back to the default aqtversion once a release includes that support.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
 
       - name: Build, test and package
         run: cmake --workflow --preset package
