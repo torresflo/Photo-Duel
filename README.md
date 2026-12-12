@@ -1,7 +1,8 @@
+![GitHub license](https://img.shields.io/github/license/torresflo/Photo-Duel.svg)
 ![GitHub release](https://img.shields.io/github/v/release/torresflo/Photo-Duel.svg)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
 ![GitHub contributors](https://img.shields.io/github/contributors/torresflo/Photo-Duel.svg)
 ![GitHub issues](https://img.shields.io/github/issues/torresflo/Photo-Duel.svg)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
 
 <p align="center">
   <h1 align="center">Photo Duel</h1>
