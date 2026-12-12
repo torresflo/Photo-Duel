@@ -19,9 +19,13 @@ void SegmentedControl::addSegment(QAction* action)
 {
     auto* button = new QPushButton;
     button->setCheckable(true);
+    button->setChecked(action->isChecked());
+    button->setEnabled(action->isEnabled());
     button->setFocusPolicy(Qt::NoFocus);
     button->setToolTip(toolTip(action));
     connect(button, &QPushButton::clicked, action, &QAction::trigger);
+    connect(action, &QAction::toggled, button, &QPushButton::setChecked);
+    connect(action, &QAction::enabledChanged, button, &QPushButton::setEnabled);
     m_buttons->addButton(button, static_cast<int>(m_buttons->buttons().size()));
     m_layout->addWidget(button, 1);
 }
@@ -30,18 +34,6 @@ void SegmentedControl::setSegmentText(int index, const QString& text)
 {
     if (QAbstractButton* button = m_buttons->button(index))
         button->setText(text);
-}
-
-void SegmentedControl::setSegmentEnabled(int index, bool enabled)
-{
-    if (QAbstractButton* button = m_buttons->button(index))
-        button->setEnabled(enabled);
-}
-
-void SegmentedControl::setCurrentIndex(int index)
-{
-    if (QAbstractButton* button = m_buttons->button(index))
-        button->setChecked(true);
 }
 
 QString SegmentedControl::toolTip(const QAction* action)

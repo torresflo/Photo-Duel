@@ -65,9 +65,14 @@ private:
     QAction* m_overlaysAction = nullptr;
     QAction* m_hintBarAction = nullptr;
     QAction* m_fullScreenAction = nullptr;
-    QAction* m_gridModeAction = nullptr;
-    QAction* m_singleModeAction = nullptr;
-    QAction* m_duelModeAction = nullptr;
+    QAction* m_nextGroupAction = nullptr;
+    QAction* m_previousGroupAction = nullptr;
+    QList<QAction*> m_viewModeActions;
+    QList<QAction*> m_keepOnlyActions;
+    QList<QAction*> m_folderActions;
+    QList<QAction*> m_groupListActions;
+    QList<QAction*> m_groupActions;
+    QList<QAction*> m_duelActions;
     QActionGroup* m_themeActions = nullptr;
     QStackedWidget* m_pages = nullptr;
     EmptyStateView* m_welcome = nullptr;
@@ -109,10 +114,16 @@ private:
     void createDecideMenu();
     void createNavigateMenu();
     void createViewMenu();
+    void createViewModeActions(QMenu* viewMenu);
+    void createFilterActions(QMenu* viewMenu);
     void createThemeMenu(QMenu* viewMenu);
+    void createHelpMenu();
     void addMenuActionsToWindow(const QMenu& menu);
     QAction* addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
                                const std::function<void()>& handler);
+    void makeExclusive(const QList<QAction*>& actions);
+    void updateActionAvailability();
+    static void setActionsEnabled(const QList<QAction*>& actions, bool enabled);
 
     void restoreSettings();
     void setThemeMode(Theme::Mode mode);
@@ -122,6 +133,7 @@ private:
     void chooseFolder();
     void showGroupingSettings();
     void showKeyboardShortcuts();
+    void showAbout();
     void startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis);
     void stopAnalysis();
     void regroup(const GroupingParameters& parameters);
@@ -148,10 +160,7 @@ private:
     void prefetchNeighborGroups(int row);
     void setGroupFilter(GroupFilterModel::Filter filter);
     void selectClosestGroup(int sourceRow);
-    void chooseViewMode(GroupView::ViewMode mode);
     void showViewMode(GroupView::ViewMode mode);
-    void lockCurrentPhoto();
-    bool ensureDuelAvailable();
 
     void decideCurrentPhoto(Decision decision);
     void cycleCurrentDecision();

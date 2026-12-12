@@ -20,6 +20,7 @@
 #include "widgets/Toast.h"
 
 #include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QDateTime>
 #include <QDir>
@@ -131,6 +132,7 @@ void MainWindow::showWelcome()
                              "from the keyboard. Press ? to see every shortcut."),
                           actions);
     m_pages->setCurrentWidget(m_welcome);
+    updateActionAvailability();
 }
 
 void MainWindow::reopenLastFolder()
@@ -204,10 +206,9 @@ SegmentedControl* MainWindow::createViewModeControl()
 {
     // Segments follow the order of GroupView::ViewMode.
     auto* control = new SegmentedControl;
-    const QList<QAction*> actions{m_duelModeAction, m_singleModeAction, m_gridModeAction};
     const QStringList texts{tr("Duel"), tr("Single"), tr("Grid")};
-    for (int index = 0; index < actions.size(); ++index) {
-        control->addSegment(actions[index]);
+    for (int index = 0; index < m_viewModeActions.size(); ++index) {
+        control->addSegment(m_viewModeActions[index]);
         control->setSegmentText(index, texts[index]);
     }
     return control;
@@ -274,7 +275,6 @@ SegmentedControl* MainWindow::createFilterControl()
     auto* control = new SegmentedControl;
     for (QAction* action : {m_showToDoAction, m_showDoneAction, m_showAllAction})
         control->addSegment(action);
-    control->setCurrentIndex(static_cast<int>(m_groupFilter->filter()));
     return control;
 }
 
@@ -303,6 +303,7 @@ void MainWindow::createMenus()
     createDecideMenu();
     createNavigateMenu();
     createViewMenu();
+    createHelpMenu();
     for (QAction* menuAction : menuBar()->actions())
         addMenuActionsToWindow(*menuAction->menu());
 }
@@ -343,73 +344,103 @@ void MainWindow::createEditMenu()
 void MainWindow::createDecideMenu()
 {
     QMenu* decideMenu = menuBar()->addMenu(tr("&Decide"));
-    addShortcutAction(decideMenu, tr("Keep"), {Qt::Key_K}, [this] { decideCurrentPhoto(Decision::Keep); });
-    addShortcutAction(decideMenu, tr("Reject"), {Qt::Key_X}, [this] { decideCurrentPhoto(Decision::Reject); });
-    addShortcutAction(decideMenu, tr("Cycle Undecided / Keep / Reject"), {Qt::Key_Space}, [this] { cycleCurrentDecision(); });
-    addShortcutAction(decideMenu, tr("Right Wins: Reject Left, Lock Right"), {Qt::Key_W}, [this] { rightWins(); });
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep"), {Qt::Key_K}, [this] { decideCurrentPhoto(Decision::Keep); }));
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Reject"), {Qt::Key_X}, [this] { decideCurrentPhoto(Decision::Reject); }));
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Cycle Undecided / Keep / Reject"), {Qt::Key_Space},
+                                            [this] { cycleCurrentDecision(); }));
+    m_duelActions.append(addShortcutAction(decideMenu, tr("Right Wins: Reject Left, Lock Right"), {Qt::Key_W},
+                                           [this] { rightWins(); }));
     decideMenu->addSeparator();
     QMenu* keepOnlyMenu = decideMenu->addMenu(tr("Keep Only Photo N, Reject Others, Next Group"));
+    m_groupActions.append(keepOnlyMenu->menuAction());
     for (int position = 0; position < numberedPhotoCount; ++position) {
         const auto key = static_cast<Qt::Key>(Qt::Key_1 + position);
-        addShortcutAction(keepOnlyMenu, tr("Photo %1").arg(position + 1), {key, Qt::KeypadModifier | key},
-                          [this, position] { keepOnlyPhoto(position); });
+        m_keepOnlyActions.append(addShortcutAction(keepOnlyMenu, tr("Photo %1").arg(position + 1), {key, Qt::KeypadModifier | key},
+                                                   [this, position] { keepOnlyPhoto(position); }));
     }
-    addShortcutAction(decideMenu, tr("Keep Suggested ★, Reject Others, Next Group"), {Qt::Key_Return, Qt::Key_Enter},
-                      [this] { keepSuggestedPhoto(); });
-    addShortcutAction(decideMenu, tr("Keep Undecided, Next Group"), {Qt::SHIFT | Qt::Key_K},
-                      [this] { decideUndecidedPhotos(Decision::Keep); });
-    addShortcutAction(decideMenu, tr("Reject Undecided, Next Group"), {Qt::SHIFT | Qt::Key_X},
-                      [this] { decideUndecidedPhotos(Decision::Reject); });
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep Suggested ★, Reject Others, Next Group"),
+                                            {Qt::Key_Return, Qt::Key_Enter}, [this] { keepSuggestedPhoto(); }));
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep Undecided, Next Group"), {Qt::SHIFT | Qt::Key_K},
+                                            [this] { decideUndecidedPhotos(Decision::Keep); }));
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Reject Undecided, Next Group"), {Qt::SHIFT | Qt::Key_X},
+                                            [this] { decideUndecidedPhotos(Decision::Reject); }));
 }
 
 void MainWindow::createNavigateMenu()
 {
     QMenu* navigateMenu = menuBar()->addMenu(tr("&Navigate"));
-    addShortcutAction(navigateMenu, tr("Next Group"), {Qt::Key_Down, Qt::Key_PageDown}, [this] { moveGroupSelection(1); });
-    addShortcutAction(navigateMenu, tr("Previous Group"), {Qt::Key_Up, Qt::Key_PageUp}, [this] { moveGroupSelection(-1); });
-    addShortcutAction(navigateMenu, tr("Next Group To Do"), {Qt::Key_N}, [this] { selectNextGroupToDo(); });
-    addShortcutAction(navigateMenu, tr("First Group"), {Qt::Key_Home}, [this] { selectGroup(0); });
-    addShortcutAction(navigateMenu, tr("Last Group"), {Qt::Key_End}, [this] { selectGroup(m_groupFilter->rowCount() - 1); });
+    m_nextGroupAction = addShortcutAction(navigateMenu, tr("Next Group"), {Qt::Key_Down, Qt::Key_PageDown},
+                                          [this] { moveGroupSelection(1); });
+    m_previousGroupAction = addShortcutAction(navigateMenu, tr("Previous Group"), {Qt::Key_Up, Qt::Key_PageUp},
+                                              [this] { moveGroupSelection(-1); });
+    m_groupListActions.append(addShortcutAction(navigateMenu, tr("Next Group To Do"), {Qt::Key_N}, [this] { selectNextGroupToDo(); }));
+    m_groupListActions.append(addShortcutAction(navigateMenu, tr("First Group"), {Qt::Key_Home}, [this] { selectGroup(0); }));
+    m_groupListActions.append(addShortcutAction(navigateMenu, tr("Last Group"), {Qt::Key_End},
+                                                [this] { selectGroup(m_groupFilter->rowCount() - 1); }));
     navigateMenu->addSeparator();
-    addShortcutAction(navigateMenu, tr("Next Photo"), {Qt::Key_Right}, [this] { m_groupView->selectNextPhoto(); });
-    addShortcutAction(navigateMenu, tr("Previous Photo"), {Qt::Key_Left}, [this] { m_groupView->selectPreviousPhoto(); });
+    m_groupActions.append(addShortcutAction(navigateMenu, tr("Next Photo"), {Qt::Key_Right}, [this] { m_groupView->selectNextPhoto(); }));
+    m_groupActions.append(addShortcutAction(navigateMenu, tr("Previous Photo"), {Qt::Key_Left},
+                                            [this] { m_groupView->selectPreviousPhoto(); }));
 }
 
 void MainWindow::createViewMenu()
 {
     QMenu* viewMenu = menuBar()->addMenu(tr("&View"));
-    m_duelModeAction = addShortcutAction(viewMenu, tr("Duel"), {Qt::Key_D},
-                                         [this] { chooseViewMode(GroupView::ViewMode::Duel); });
-    m_singleModeAction = addShortcutAction(viewMenu, tr("Single Photo"), {Qt::Key_F},
-                                           [this] { chooseViewMode(GroupView::ViewMode::Single); });
-    m_gridModeAction = addShortcutAction(viewMenu, tr("Grid"), {Qt::Key_G},
-                                         [this] { chooseViewMode(GroupView::ViewMode::Grid); });
-    addShortcutAction(viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab}, [this] { lockCurrentPhoto(); });
-    addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_groupView->toggleActualSize(); });
+    createViewModeActions(viewMenu);
+    viewMenu->addSeparator();
+    m_duelActions.append(addShortcutAction(viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab},
+                                           [this] { m_groupView->lockCurrentPhoto(); }));
+    m_groupActions.append(addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_groupView->toggleActualSize(); }));
     addShortcutAction(viewMenu, tr("Fit / Exit Full Screen"), {Qt::Key_Escape}, [this] { fitOrExitFullScreen(); });
+    viewMenu->addSeparator();
+    createFilterActions(viewMenu);
+    viewMenu->addSeparator();
     m_overlaysAction = addShortcutAction(viewMenu, tr("Show Photo Overlays"), {Qt::Key_H},
                                          [this] { m_groupView->setOverlaysVisible(m_overlaysAction->isChecked()); });
     m_overlaysAction->setCheckable(true);
     m_overlaysAction->setChecked(true);
+    m_groupActions.append(m_overlaysAction);
+    m_hintBarAction = viewMenu->addAction(tr("Show Shortcut Hints"));
+    m_hintBarAction->setCheckable(true);
+    m_hintBarAction->setChecked(true);
+    connect(m_hintBarAction, &QAction::toggled, this, &MainWindow::setHintBarVisible);
     m_fullScreenAction = viewMenu->addAction(tr("Full Screen"));
     m_fullScreenAction->setShortcut(Qt::Key_F11);
     m_fullScreenAction->setCheckable(true);
     connect(m_fullScreenAction, &QAction::toggled, this, &MainWindow::setFullScreen);
     viewMenu->addSeparator();
     m_groupingSettingsAction = addShortcutAction(viewMenu, tr("Grouping Settings…"), {Qt::Key_S}, [this] { showGroupingSettings(); });
-    addShortcutAction(viewMenu, tr("Keyboard Shortcuts…"), {Qt::Key_Question, Qt::Key_F1}, [this] { showKeyboardShortcuts(); });
+    createThemeMenu(viewMenu);
+}
+
+void MainWindow::createViewModeActions(QMenu* viewMenu)
+{
+    // In the order of GroupView::ViewMode.
+    QAction* duelAction = addShortcutAction(viewMenu, tr("Duel"), {Qt::Key_D},
+                                            [this] { m_groupView->setViewMode(GroupView::ViewMode::Duel); });
+    QAction* singleAction = addShortcutAction(viewMenu, tr("Single Photo"), {Qt::Key_F},
+                                              [this] { m_groupView->setViewMode(GroupView::ViewMode::Single); });
+    QAction* gridAction = addShortcutAction(viewMenu, tr("Grid"), {Qt::Key_G},
+                                            [this] { m_groupView->setViewMode(GroupView::ViewMode::Grid); });
+    m_viewModeActions = {duelAction, singleAction, gridAction};
+    makeExclusive(m_viewModeActions);
+    m_duelActions.append(duelAction);
+    m_groupActions << singleAction << gridAction;
+}
+
+void MainWindow::createFilterActions(QMenu* viewMenu)
+{
     m_showToDoAction = addShortcutAction(viewMenu, tr("Show Groups To Do"), {Qt::CTRL | Qt::Key_1},
                                          [this] { setGroupFilter(GroupFilterModel::Filter::ToDo); });
     m_showDoneAction = addShortcutAction(viewMenu, tr("Show Done Groups"), {Qt::CTRL | Qt::Key_2},
                                          [this] { setGroupFilter(GroupFilterModel::Filter::Done); });
     m_showAllAction = addShortcutAction(viewMenu, tr("Show All Groups"), {Qt::CTRL | Qt::Key_3},
                                         [this] { setGroupFilter(GroupFilterModel::Filter::All); });
-    viewMenu->addSeparator();
-    m_hintBarAction = viewMenu->addAction(tr("Show Shortcut Hints"));
-    m_hintBarAction->setCheckable(true);
-    m_hintBarAction->setChecked(true);
-    connect(m_hintBarAction, &QAction::toggled, this, &MainWindow::setHintBarVisible);
-    createThemeMenu(viewMenu);
+    // In the order of GroupFilterModel::Filter.
+    const QList<QAction*> filterActions{m_showToDoAction, m_showDoneAction, m_showAllAction};
+    makeExclusive(filterActions);
+    filterActions[static_cast<int>(m_groupFilter->filter())]->setChecked(true);
+    m_folderActions.append(filterActions);
 }
 
 void MainWindow::createThemeMenu(QMenu* viewMenu)
@@ -430,6 +461,15 @@ void MainWindow::createThemeMenu(QMenu* viewMenu)
     }
 }
 
+void MainWindow::createHelpMenu()
+{
+    QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
+    addShortcutAction(helpMenu, tr("Keyboard Shortcuts…"), {Qt::Key_Question, Qt::Key_F1}, [this] { showKeyboardShortcuts(); });
+    helpMenu->addSeparator();
+    helpMenu->addAction(tr("About Photo Duel…"), this, &MainWindow::showAbout);
+    helpMenu->addAction(tr("About Qt…"), qApp, &QApplication::aboutQt);
+}
+
 void MainWindow::addMenuActionsToWindow(const QMenu& menu)
 {
     // The shortcuts of a hidden menu bar stop firing: the window holds the actions too, for full screen.
@@ -448,6 +488,37 @@ QAction* MainWindow::addShortcutAction(QMenu* menu, const QString& text, const Q
     action->setShortcuts(shortcuts);
     connect(action, &QAction::triggered, this, handler);
     return action;
+}
+
+void MainWindow::makeExclusive(const QList<QAction*>& actions)
+{
+    auto* group = new QActionGroup(this);
+    for (QAction* action : actions) {
+        action->setCheckable(true);
+        group->addAction(action);
+    }
+}
+
+void MainWindow::updateActionAvailability()
+{
+    const qsizetype photoCount = m_groupView->photoIndexes().size();
+    const int rowCount = m_groupFilter->rowCount();
+    const int row = currentRow();
+    setActionsEnabled(m_folderActions, m_pages->currentWidget() == m_workspace);
+    setActionsEnabled(m_groupListActions, rowCount > 0);
+    setActionsEnabled(m_groupActions, photoCount > 0);
+    setActionsEnabled(m_duelActions, m_groupView->canDuel());
+    for (int position = 0; position < m_keepOnlyActions.size(); ++position)
+        m_keepOnlyActions[position]->setEnabled(position < photoCount);
+    m_nextGroupAction->setEnabled(row < rowCount - 1);
+    m_previousGroupAction->setEnabled(row > 0);
+    m_applyAction->setEnabled(m_session->count(Decision::Reject) > 0);
+}
+
+void MainWindow::setActionsEnabled(const QList<QAction*>& actions, bool enabled)
+{
+    for (QAction* action : actions)
+        action->setEnabled(enabled);
 }
 
 void MainWindow::startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis)
@@ -543,6 +614,18 @@ void MainWindow::showKeyboardShortcuts()
 {
     ShortcutDialog dialog(*menuBar(), this);
     dialog.exec();
+}
+
+void MainWindow::showAbout()
+{
+    const QString repository = "https://github.com/torresflo/Photo-Duel";
+    QMessageBox::about(this, tr("About Photo Duel"),
+                       tr("<h3>Photo Duel %1</h3>"
+                          "<p>Groups the similar photos of a folder, then lets you keep the best of each group "
+                          "from the keyboard.</p>"
+                          "<p>Released under the GNU General Public License v3.0. Built with Qt %2.</p>"
+                          "<p><a href=\"%3\">%3</a></p>")
+                           .arg(QApplication::applicationVersion(), qVersion(), repository));
 }
 
 AnalysisCallbacks MainWindow::createAnalysisCallbacks()
@@ -723,7 +806,6 @@ void MainWindow::setGroupFilter(GroupFilterModel::Filter filter)
 {
     const int sourceRow = m_groupFilter->sourceRow(currentRow());
     m_groupFilter->setFilter(filter);
-    m_filterControl->setCurrentIndex(static_cast<int>(filter));
     selectClosestGroup(sourceRow);
     updateEmptyState();
 }
@@ -740,32 +822,10 @@ void MainWindow::selectClosestGroup(int sourceRow)
     selectGroup(rowCount - 1);
 }
 
-void MainWindow::chooseViewMode(GroupView::ViewMode mode)
-{
-    if (mode == GroupView::ViewMode::Duel && !ensureDuelAvailable())
-        return;
-    m_groupView->setViewMode(mode);
-}
-
 void MainWindow::showViewMode(GroupView::ViewMode mode)
 {
-    m_viewModeControl->setCurrentIndex(static_cast<int>(mode));
-    m_viewModeControl->setSegmentEnabled(static_cast<int>(GroupView::ViewMode::Duel), m_groupView->canDuel());
-}
-
-void MainWindow::lockCurrentPhoto()
-{
-    if (ensureDuelAvailable())
-        m_groupView->lockCurrentPhoto();
-}
-
-bool MainWindow::ensureDuelAvailable()
-{
-    if (m_groupView->canDuel())
-        return true;
-    if (!m_groupView->photoIndexes().isEmpty())
-        m_toast->showMessage(tr("Duel mode needs at least 3 photos"));
-    return false;
+    m_viewModeActions[static_cast<int>(mode)]->setChecked(true);
+    updateActionAvailability();
 }
 
 void MainWindow::decideCurrentPhoto(Decision decision)
@@ -836,8 +896,6 @@ void MainWindow::decideUndecidedPhotos(Decision decision)
 
 void MainWindow::rightWins()
 {
-    if (!ensureDuelAvailable())
-        return;
     const std::optional<qsizetype> champion = m_groupView->championPhotoIndex();
     if (!champion) {
         m_toast->showMessage(tr("Press D to compare two photos"));
@@ -993,6 +1051,7 @@ void MainWindow::updateDecisionSummary()
 
 void MainWindow::updateEmptyState()
 {
+    updateActionAvailability();
     if (m_groupFilter->rowCount() > 0) {
         m_viewStack->setCurrentWidget(m_groupView);
         return;
