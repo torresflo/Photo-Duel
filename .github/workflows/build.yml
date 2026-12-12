@@ -1,0 +1,75 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installed in C:\Qt, the layout CMakePresets.json expects.
+      - name: Install Qt and MinGW
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.1'
+          arch: win64_mingw
+          dir: 'C:\'
+          tools: tools_mingw1310,qt.tools.win64_mingw1310 tools_ninja
+          cache: true
+
+      - name: Build, test and package
+        run: cmake --workflow --preset package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PhotoDuel-win64
+          path: build/release/package/*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: PhotoDuel-win64
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          project_version="${version%%-*}"
+          package="PhotoDuel-${project_version}-win64.zip"
+          if [ ! -f "$package" ]; then
+            echo "::error::Tag $TAG does not match the version in CMakeLists.txt, the package built is: $(ls *.zip)"
+            exit 1
+          fi
+          prerelease=""
+          if [ "$version" != "$project_version" ]; then
+            prerelease="--prerelease"
+          fi
+          gh release create "$TAG" "$package" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Photo Duel $version" \
+            --generate-notes \
+            --verify-tag \
+            $prerelease

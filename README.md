@@ -1,3 +1,4 @@
+[![Build](https://github.com/torresflo/Photo-Duel/actions/workflows/build.yml/badge.svg)](https://github.com/torresflo/Photo-Duel/actions/workflows/build.yml)
 ![GitHub license](https://img.shields.io/github/license/torresflo/Photo-Duel.svg)
 ![GitHub release](https://img.shields.io/github/v/release/torresflo/Photo-Duel.svg)
 ![GitHub contributors](https://img.shields.io/github/contributors/torresflo/Photo-Duel.svg)
@@ -135,6 +136,20 @@ cmake --workflow --preset package   # configure, build, test, then zip
 It writes `build/release/package/PhotoDuel-<version>-win64.zip`, with the app, the Qt libraries it needs and the license notices. The version comes from `project()` in `CMakeLists.txt`.
 
 `PhotoDuelInspect <folder>` is a command-line tool that analyzes a folder and prints grouping statistics, useful for tuning the rules. Run it with `--help` for its options.
+
+### Releasing
+
+Every push and pull request is built, tested and packaged by GitHub Actions, unless it only changes Markdown files or `docs/`; the ZIP is attached to the run. To publish a release:
+
+1. Set the new version in `project()` of `CMakeLists.txt` and commit.
+2. Tag that commit and push the tag:
+
+   ```bash
+   git tag v1.1.0
+   git push origin v1.1.0
+   ```
+
+The workflow then publishes a GitHub release with the ZIP and notes generated from the commits since the previous release. It fails if the tag does not match the version in `CMakeLists.txt`. A tag with a suffix, such as `v1.1.0-rc1`, publishes a pre-release of version 1.1.0.
 
 ## Contributing
 
