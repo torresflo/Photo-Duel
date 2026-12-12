@@ -44,5 +44,20 @@
             "configurePreset": "release",
             "output": { "outputOnFailure": true }
         }
+    ],
+    "packagePresets": [
+        { "name": "release", "configurePreset": "release" }
+    ],
+    "workflowPresets": [
+        {
+            "name": "package",
+            "displayName": "Build, test and package a release",
+            "steps": [
+                { "type": "configure", "name": "release" },
+                { "type": "build", "name": "release" },
+                { "type": "test", "name": "release" },
+                { "type": "package", "name": "release" }
+            ]
+        }
     ]
 }

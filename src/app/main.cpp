@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Version.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -7,6 +8,7 @@ int main(int argc, char* argv[])
 {
     QApplication application(argc, argv);
     QApplication::setApplicationName("Photo Duel");
+    QApplication::setApplicationVersion(PHOTO_DUEL_VERSION);
     QApplication::setOrganizationName("Photo Duel");
 
     QIcon applicationIcon;

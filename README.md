@@ -126,6 +126,14 @@ cmake --build --preset debug
 ctest --preset debug     # one Qt Test suite per core class
 ```
 
+To build the portable release package:
+
+```bash
+cmake --workflow --preset package   # configure, build, test, then zip
+```
+
+It writes `build/release/package/PhotoDuel-<version>-win64.zip`, with the app, the Qt libraries it needs and the license notices. The version comes from `project()` in `CMakeLists.txt`.
+
 `PhotoDuelInspect <folder>` is a command-line tool that analyzes a folder and prints grouping statistics, useful for tuning the rules. Run it with `--help` for its options.
 
 ## Contributing

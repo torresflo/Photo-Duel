@@ -1,10 +1,18 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(PhotoDuel VERSION 0.1.0 LANGUAGES CXX)
+project(PhotoDuel
+    VERSION 1.0.0
+    DESCRIPTION "Groups near-duplicate photos and keeps the best of each group"
+    HOMEPAGE_URL "https://github.com/torresflo/Photo-Duel"
+    LANGUAGES CXX
+)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Portable layout: the executable sits at the package root, next to the Qt libraries.
+set(CMAKE_INSTALL_BINDIR ".")
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Sql Widgets Concurrent Test)
 qt_standard_project_setup()
@@ -15,3 +23,5 @@ add_subdirectory(src/core)
 add_subdirectory(src/app)
 add_subdirectory(tools)
 add_subdirectory(tests)
+
+include(cmake/Packaging.cmake)

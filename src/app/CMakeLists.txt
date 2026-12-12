@@ -53,6 +53,23 @@ if(WIN32)
     target_sources(PhotoDuel PRIVATE PhotoDuel.rc)
 endif()
 
-target_include_directories(PhotoDuel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+configure_file(Version.h.in Version.h @ONLY)
+
+target_include_directories(PhotoDuel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(PhotoDuel PRIVATE PhotoDuelCore Qt6::Widgets)
 target_compile_options(PhotoDuel PRIVATE -Wall -Wextra -Wpedantic)
+
+install(TARGETS PhotoDuel RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+qt_generate_deploy_app_script(
+    TARGET PhotoDuel
+    OUTPUT_SCRIPT photo_duel_deploy_script
+    NO_TRANSLATIONS
+    DEPLOY_TOOL_OPTIONS
+        --no-opengl-sw
+        --no-system-d3d-compiler
+        --no-system-dxc-compiler
+        --skip-plugin-types generic,iconengines,networkinformation,tls
+        --exclude-plugins qgif,qicns,qico,qsvg,qtga,qtiff,qwbmp,qwebp,qsqlibase,qsqlmimer,qsqloci,qsqlodbc,qsqlpsql
+)
+install(SCRIPT ${photo_duel_deploy_script})

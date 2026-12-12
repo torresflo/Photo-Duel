@@ -1,1 +1,29 @@
+#include <winver.h>
+
+#include "Version.h"
+
 IDI_ICON1 ICON "icons/PhotoDuel.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION PHOTO_DUEL_VERSION_NUMBERS
+PRODUCTVERSION PHOTO_DUEL_VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Photo Duel"
+            VALUE "FileVersion", PHOTO_DUEL_VERSION
+            VALUE "InternalName", "PhotoDuel"
+            VALUE "OriginalFilename", "PhotoDuel.exe"
+            VALUE "ProductName", "Photo Duel"
+            VALUE "ProductVersion", PHOTO_DUEL_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
