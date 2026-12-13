@@ -1,9 +1,9 @@
 #pragma once
 
 #include "analysis/FolderAnalyzer.h"
-#include "ComparisonView.h"
 #include "grouping/GroupingParameters.h"
 #include "theme/Theme.h"
+#include "views/ComparisonView.h"
 
 #include <QHash>
 #include <QMainWindow>

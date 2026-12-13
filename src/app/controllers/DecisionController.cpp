@@ -1,11 +1,11 @@
-#include "DecisionController.h"
+#include "controllers/DecisionController.h"
 
-#include "ComparisonView.h"
 #include "CountText.h"
-#include "GroupListPanel.h"
-#include "culling/BestPhotoPicker.h"
+#include "comparison/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
 #include "culling/DecisionCommand.h"
+#include "views/ComparisonView.h"
+#include "views/GroupListPanel.h"
 #include "widgets/Toast.h"
 
 #include <QUndoStack>

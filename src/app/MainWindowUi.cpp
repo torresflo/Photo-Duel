@@ -1,8 +1,8 @@
 #include "MainWindowUi.h"
 
-#include "ComparisonView.h"
-#include "GroupListPanel.h"
 #include "theme/Theme.h"
+#include "views/ComparisonView.h"
+#include "views/GroupListPanel.h"
 #include "widgets/EmptyStateView.h"
 #include "widgets/HeaderBar.h"
 #include "widgets/SegmentedControl.h"

@@ -1,4 +1,4 @@
-#include "culling/BestPhotoPicker.h"
+#include "comparison/BestPhotoPicker.h"
 
 #include <QTest>
 

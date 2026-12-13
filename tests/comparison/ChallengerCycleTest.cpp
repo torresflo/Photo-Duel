@@ -1,4 +1,4 @@
-#include "culling/ChallengerCycle.h"
+#include "comparison/ChallengerCycle.h"
 
 #include <QTest>
 

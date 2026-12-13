@@ -1,6 +1,6 @@
-#include "culling/ComparisonSelection.h"
+#include "comparison/ComparisonSelection.h"
 
-#include "culling/BestPhotoPicker.h"
+#include "comparison/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
 
 ComparisonSelection::ComparisonSelection(const QList<PhotoRecord>& photos, const CullingSession& session)

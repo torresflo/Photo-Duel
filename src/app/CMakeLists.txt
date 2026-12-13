@@ -1,21 +1,17 @@
 qt_add_executable(PhotoDuel WIN32
     AppSettings.cpp
     AppSettings.h
-    ApplyDecisionsFlow.cpp
-    ApplyDecisionsFlow.h
-    ComparisonView.cpp
-    ComparisonView.h
     CountText.cpp
     CountText.h
-    DecisionController.cpp
-    DecisionController.h
-    GroupListPanel.cpp
-    GroupListPanel.h
     main.cpp
     MainWindow.cpp
     MainWindow.h
     MainWindowUi.cpp
     MainWindowUi.h
+    controllers/ApplyDecisionsFlow.cpp
+    controllers/ApplyDecisionsFlow.h
+    controllers/DecisionController.cpp
+    controllers/DecisionController.h
     dialogs/GroupingDialog.cpp
     dialogs/GroupingDialog.h
     dialogs/ShortcutDialog.cpp
@@ -26,6 +22,10 @@ qt_add_executable(PhotoDuel WIN32
     models/GroupListModel.h
     theme/Theme.cpp
     theme/Theme.h
+    views/ComparisonView.cpp
+    views/ComparisonView.h
+    views/GroupListPanel.cpp
+    views/GroupListPanel.h
     widgets/ChipPainter.cpp
     widgets/ChipPainter.h
     widgets/EmptyStateView.cpp

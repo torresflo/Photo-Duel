@@ -34,12 +34,13 @@ add_photo_duel_test(grouping ExactDuplicateFinderTest)
 add_photo_duel_test(loading PhotoImageLoaderTest)
 add_photo_duel_test(loading PhotoImageCacheTest)
 
-add_photo_duel_test(culling ComparisonGeometryTest)
-add_photo_duel_test(culling ComparisonSelectionTest)
 add_photo_duel_test(culling DecisionStoreTest)
 add_photo_duel_test(culling CullingSessionTest)
-add_photo_duel_test(culling BestPhotoPickerTest)
-add_photo_duel_test(culling ChallengerCycleTest)
+
+add_photo_duel_test(comparison ComparisonGeometryTest)
+add_photo_duel_test(comparison ComparisonSelectionTest)
+add_photo_duel_test(comparison BestPhotoPickerTest)
+add_photo_duel_test(comparison ChallengerCycleTest)
 
 add_photo_duel_test(trash TrashPlanTest)
 add_photo_duel_test(trash TrashOperationTest)

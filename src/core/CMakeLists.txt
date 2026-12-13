@@ -10,14 +10,15 @@ add_library(PhotoDuelCore STATIC
     analysis/PhotoDescription.cpp
     analysis/PhotoDescription.h
     analysis/PhotoRecord.h
-    culling/BestPhotoPicker.cpp
-    culling/BestPhotoPicker.h
-    culling/ChallengerCycle.cpp
-    culling/ChallengerCycle.h
-    culling/ComparisonGeometry.cpp
-    culling/ComparisonGeometry.h
-    culling/ComparisonSelection.cpp
-    culling/ComparisonSelection.h
+    comparison/BestPhotoPicker.cpp
+    comparison/BestPhotoPicker.h
+    comparison/ChallengerCycle.cpp
+    comparison/ChallengerCycle.h
+    comparison/ComparisonGeometry.cpp
+    comparison/ComparisonGeometry.h
+    comparison/ComparisonSelection.cpp
+    comparison/ComparisonSelection.h
+    comparison/ViewMode.h
     culling/CullingSession.cpp
     culling/CullingSession.h
     culling/Decision.h
@@ -25,7 +26,6 @@ add_library(PhotoDuelCore STATIC
     culling/DecisionCommand.h
     culling/DecisionStore.cpp
     culling/DecisionStore.h
-    culling/ViewMode.h
     grouping/DisjointSet.cpp
     grouping/DisjointSet.h
     grouping/ExactDuplicateFinder.cpp

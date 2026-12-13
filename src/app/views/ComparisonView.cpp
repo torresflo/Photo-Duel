@@ -1,6 +1,6 @@
-#include "ComparisonView.h"
+#include "views/ComparisonView.h"
 
-#include "culling/BestPhotoPicker.h"
+#include "comparison/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
 #include "widgets/TileOverlayPainter.h"
 

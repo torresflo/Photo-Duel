@@ -1,8 +1,8 @@
 #pragma once
 
 #include "analysis/PhotoRecord.h"
-#include "culling/ChallengerCycle.h"
-#include "culling/ViewMode.h"
+#include "comparison/ChallengerCycle.h"
+#include "comparison/ViewMode.h"
 
 #include <QList>
 

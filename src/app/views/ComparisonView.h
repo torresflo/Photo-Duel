@@ -1,7 +1,7 @@
 #pragma once
 
-#include "culling/ComparisonGeometry.h"
-#include "culling/ComparisonSelection.h"
+#include "comparison/ComparisonGeometry.h"
+#include "comparison/ComparisonSelection.h"
 #include "culling/Decision.h"
 #include "grouping/PhotoGrouper.h"
 #include "loading/PhotoImageCache.h"

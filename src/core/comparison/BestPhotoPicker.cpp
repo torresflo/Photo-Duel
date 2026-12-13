@@ -1,4 +1,4 @@
-#include "culling/BestPhotoPicker.h"
+#include "comparison/BestPhotoPicker.h"
 
 std::optional<qsizetype> BestPhotoPicker::bestPhoto(const QList<PhotoRecord>& photos,
                                                     const QList<qsizetype>& photoIndexes)

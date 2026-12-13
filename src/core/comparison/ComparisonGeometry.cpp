@@ -1,4 +1,4 @@
-#include "culling/ComparisonGeometry.h"
+#include "comparison/ComparisonGeometry.h"
 
 #include <algorithm>
 #include <cmath>

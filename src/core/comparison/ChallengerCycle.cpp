@@ -1,4 +1,4 @@
-#include "culling/ChallengerCycle.h"
+#include "comparison/ChallengerCycle.h"
 
 ChallengerCycle::ChallengerCycle(const QList<Decision>& decisions, qsizetype championPosition)
     : m_decisions(decisions)

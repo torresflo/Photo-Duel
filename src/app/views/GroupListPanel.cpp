@@ -1,4 +1,4 @@
-#include "GroupListPanel.h"
+#include "views/GroupListPanel.h"
 
 #include "culling/CullingSession.h"
 #include "models/GroupListModel.h"
