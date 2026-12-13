@@ -30,6 +30,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
     static constexpr qint64 imageCacheBytes = 2048LL * 1024 * 1024;
@@ -65,6 +67,7 @@ private:
     void showWelcome();
     void reopenLastFolder();
     void chooseFolder();
+    QString droppedFolder(const QDropEvent& event) const;
     void showCurrentPhotoInExplorer();
     void showGroupingSettings();
     void showKeyboardShortcuts();

@@ -25,12 +25,15 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QProcess>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -42,6 +45,7 @@ MainWindow::MainWindow(QWidget* parent)
 {
     setWindowTitle("Photo Duel");
     resize(1400, 900);
+    setAcceptDrops(true);
 
     m_theme = new Theme(this);
     m_coverThumbnails = new ThumbnailCache(QSize(128, 128), PhotoImageLoader::Source::PreferEmbedded, 64 * 1024 * 1024, this);
@@ -186,6 +190,21 @@ void MainWindow::closeEvent(QCloseEvent* event)
     event->accept();
 }
 
+void MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (!droppedFolder(*event).isEmpty())
+        event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* event)
+{
+    const QString folderPath = droppedFolder(*event);
+    if (folderPath.isEmpty())
+        return;
+    event->acceptProposedAction();
+    openFolder(folderPath);
+}
+
 void MainWindow::restoreSettings()
 {
     restoreGeometry(AppSettings::windowGeometry());
@@ -215,7 +234,7 @@ void MainWindow::showWelcome()
         actions.append(m_ui->reopenAction);
     }
     m_ui->welcome->setContent(tr("Photo Duel"),
-                              tr("Open a folder: its similar photos are grouped, then you keep the best of each group "
+                              tr("Open a folder or drop one here: its similar photos are grouped, then you keep the best of each group "
                                  "from the keyboard. Press ? to see every shortcut."),
                               actions);
     m_ui->pages->setCurrentWidget(m_ui->welcome);
@@ -332,6 +351,17 @@ void MainWindow::chooseFolder()
     const QString folderPath = QFileDialog::getExistingDirectory(this, tr("Open Folder"), AppSettings::lastFolder());
     if (!folderPath.isEmpty())
         openFolder(folderPath);
+}
+
+QString MainWindow::droppedFolder(const QDropEvent& event) const
+{
+    if (m_ui->pages->currentWidget() != m_ui->welcome)
+        return {};
+    const QList<QUrl> urls = event.mimeData()->urls();
+    if (urls.size() != 1 || !urls.first().isLocalFile())
+        return {};
+    const QString path = urls.first().toLocalFile();
+    return QFileInfo(path).isDir() ? path : QString();
 }
 
 void MainWindow::showCurrentPhotoInExplorer()
