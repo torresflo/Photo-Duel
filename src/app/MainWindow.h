@@ -131,6 +131,7 @@ private:
     void reopenLastFolder();
     void saveGroupingParameters() const;
     void chooseFolder();
+    void showCurrentPhotoInExplorer();
     void showGroupingSettings();
     void showKeyboardShortcuts();
     void showAbout();

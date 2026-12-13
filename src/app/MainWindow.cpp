@@ -31,6 +31,7 @@
 #include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProcess>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSettings>
@@ -312,6 +313,8 @@ void MainWindow::createFileMenu()
 {
     QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
     m_openAction = fileMenu->addAction(tr("&Open Folder…"), QKeySequence::Open, this, &MainWindow::chooseFolder);
+    m_groupActions.append(addShortcutAction(fileMenu, tr("&Show in Explorer"), {Qt::CTRL | Qt::Key_R},
+                                            [this] { showCurrentPhotoInExplorer(); }));
     m_applyAction = addShortcutAction(fileMenu, tr("&Apply Decisions…"), {Qt::CTRL | Qt::Key_Return, Qt::CTRL | Qt::Key_Enter},
                                       [this] { moveRejectedPhotosToTrash(); });
     fileMenu->addSeparator();
@@ -601,6 +604,20 @@ void MainWindow::chooseFolder()
     const QString folderPath = QFileDialog::getExistingDirectory(this, tr("Open Folder"), lastFolder);
     if (!folderPath.isEmpty())
         openFolder(folderPath);
+}
+
+void MainWindow::showCurrentPhotoInExplorer()
+{
+    const std::optional<qsizetype> photoIndex = m_groupView->currentPhotoIndex();
+    if (!photoIndex)
+        return;
+    // Explorer reads "/select," and the path as one argument: quoting it by hand keeps commas in the path.
+    const QString nativePath = QDir::toNativeSeparators(m_analysis.photos[*photoIndex].file.path);
+    QProcess explorer;
+    explorer.setProgram("explorer.exe");
+    explorer.setNativeArguments(QString("/select,\"%1\"").arg(nativePath));
+    if (!explorer.startDetached())
+        m_toast->showMessage(tr("Could not open Explorer"));
 }
 
 void MainWindow::showGroupingSettings()
@@ -1030,10 +1047,15 @@ QString MainWindow::countText(qsizetype count, const QString& singular, const QS
 void MainWindow::showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count)
 {
     const PhotoRecord& photo = m_analysis.photos[photoIndex];
-    m_photoLabel->setText(QString("%1/%2 · %3 · %4")
-                              .arg(position + 1)
-                              .arg(count)
-                              .arg(QFileInfo(photo.file.path).fileName(), describeExposure(photo.metadata)));
+    QStringList parts{QString("%1/%2").arg(position + 1).arg(count), fileName(photoIndex)};
+    const QSize pixelSize = photo.orientedPixelSize();
+    if (!pixelSize.isEmpty())
+        parts.append(QString("%1 × %2").arg(pixelSize.width()).arg(pixelSize.height()));
+    parts.append(QLocale().formattedDataSize(photo.file.size));
+    const QString exposure = describeExposure(photo.metadata);
+    if (!exposure.isEmpty())
+        parts.append(exposure);
+    m_photoLabel->setText(parts.join(" · "));
 }
 
 void MainWindow::updateDecisionSummary()

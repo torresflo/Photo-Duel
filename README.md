@@ -91,6 +91,7 @@ The app is built as `build/release/src/app/PhotoDuel.exe`.
 | `D` / `F` / `G` | Duel / single photo / grid view |
 | `Z` | Actual size / fit |
 | `H` | Hide the photo overlays |
+| `Ctrl+R` | Show the current photo in Explorer |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `F11` | Fullscreen |
 | `?` | Show every shortcut |
