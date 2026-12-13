@@ -89,6 +89,21 @@ void DecisionController::decideUndecidedPhotos(Decision decision)
     m_groupListPanel.advanceToNextGroup();
 }
 
+void DecisionController::resetGroup()
+{
+    QHash<qsizetype, Decision> decisions;
+    for (const qsizetype photoIndex : m_comparisonView.photoIndexes()) {
+        if (m_session.decision(photoIndex) != Decision::Undecided)
+            decisions.insert(photoIndex, Decision::Undecided);
+    }
+    if (decisions.isEmpty())
+        return;
+    applyDecisions(decisions, tr("Reset Group"));
+    m_toast.showMessage(tr("Group %1: %2 back to undecided")
+                            .arg(m_groupListPanel.currentGroupNumber())
+                            .arg(CountText::format(decisions.size(), tr("photo"), tr("photos"))));
+}
+
 void DecisionController::rightWins()
 {
     const std::optional<qsizetype> champion = m_comparisonView.championPhotoIndex();

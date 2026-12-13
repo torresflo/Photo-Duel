@@ -82,8 +82,9 @@ void MainWindowUi::createDecideMenu()
                                             {Qt::Key_Return, Qt::Key_Enter});
     keepUndecidedAction = addShortcutAction(*decideMenu, tr("Keep Undecided, Next Group"), {Qt::SHIFT | Qt::Key_K});
     rejectUndecidedAction = addShortcutAction(*decideMenu, tr("Reject Undecided, Next Group"), {Qt::SHIFT | Qt::Key_X});
+    resetGroupAction = addShortcutAction(*decideMenu, tr("Reset Group to Undecided"), {Qt::Key_Backspace});
     groupActions << keepAction << rejectAction << cycleDecisionAction << keepOnlyMenu->menuAction() << keepSuggestedAction
-                 << keepUndecidedAction << rejectUndecidedAction;
+                 << keepUndecidedAction << rejectUndecidedAction << resetGroupAction;
     duelActions.append(rightWinsAction);
 }
 

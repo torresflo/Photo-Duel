@@ -26,6 +26,7 @@ public:
     void keepOnlyPhoto(qsizetype position);
     void keepSuggestedPhoto();
     void decideUndecidedPhotos(Decision decision);
+    void resetGroup();
     void rightWins();
     void forgetDecisions(const QList<qsizetype>& photoIndexes);
     void showUndoneCommand();

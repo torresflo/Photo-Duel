@@ -85,6 +85,7 @@ The app is built as `build/release/src/app/PhotoDuel.exe`.
 | `Enter` | Keep the suggested ★, reject the others, go to the next group |
 | `K` / `X` | Keep / reject the current photo |
 | `Shift+K` / `Shift+X` | Keep / reject every undecided photo, go to the next group |
+| `Backspace` | Reset every photo of the group to undecided |
 | `↑` / `↓` | Previous / next group |
 | `N` | Next group to do |
 | `←` / `→` | Previous / next photo |

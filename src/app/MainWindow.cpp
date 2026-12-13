@@ -98,6 +98,7 @@ void MainWindow::connectDecideActions()
             [decisions] { decisions->decideUndecidedPhotos(Decision::Keep); });
     connect(m_ui->rejectUndecidedAction, &QAction::triggered, decisions,
             [decisions] { decisions->decideUndecidedPhotos(Decision::Reject); });
+    connect(m_ui->resetGroupAction, &QAction::triggered, decisions, &DecisionController::resetGroup);
 }
 
 void MainWindow::connectNavigateActions()

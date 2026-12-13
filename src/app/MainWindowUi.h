@@ -48,6 +48,7 @@ public:
     QAction* keepSuggestedAction = nullptr;
     QAction* keepUndecidedAction = nullptr;
     QAction* rejectUndecidedAction = nullptr;
+    QAction* resetGroupAction = nullptr;
     QAction* nextGroupAction = nullptr;
     QAction* previousGroupAction = nullptr;
     QAction* nextGroupToDoAction = nullptr;
