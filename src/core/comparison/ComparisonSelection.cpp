@@ -12,6 +12,7 @@ ComparisonSelection::ComparisonSelection(const QList<PhotoRecord>& photos, const
 void ComparisonSelection::setGroup(const QList<qsizetype>& photoIndexes)
 {
     m_photoIndexes = photoIndexes;
+    m_isBlinking = false;
     m_championPosition = suggestedPosition();
     m_currentPosition = 0;
     if (viewMode() == ViewMode::Duel)
@@ -31,6 +32,19 @@ qsizetype ComparisonSelection::currentPosition() const
 qsizetype ComparisonSelection::championPosition() const
 {
     return m_championPosition;
+}
+
+qsizetype ComparisonSelection::displayedPosition(qsizetype position) const
+{
+    // Blinking swaps the current photo and its partner on screen; the selection itself is unchanged.
+    if (!m_isBlinking)
+        return position;
+    const qsizetype partner = blinkPartnerPosition();
+    if (position == m_currentPosition)
+        return partner;
+    if (position == partner)
+        return m_currentPosition;
+    return position;
 }
 
 std::optional<qsizetype> ComparisonSelection::currentPhotoIndex() const
@@ -134,6 +148,11 @@ void ComparisonSelection::keepChallengerValid()
         showChallenger(challengerCycle().firstFrom(m_currentPosition));
 }
 
+void ComparisonSelection::setBlinking(bool blinking)
+{
+    m_isBlinking = blinking;
+}
+
 void ComparisonSelection::select(qsizetype position)
 {
     if (!m_photoIndexes.isEmpty())
@@ -144,6 +163,11 @@ void ComparisonSelection::showChallenger(std::optional<qsizetype> position)
 {
     // Without any challenger left, the champion becomes the current photo, so keys decide it.
     select(position.value_or(m_championPosition));
+}
+
+qsizetype ComparisonSelection::blinkPartnerPosition() const
+{
+    return viewMode() == ViewMode::Duel ? m_championPosition : nextPosition();
 }
 
 qsizetype ComparisonSelection::suggestedPosition() const

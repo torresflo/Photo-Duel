@@ -153,6 +153,55 @@ private slots:
         QVERIFY(!selection.hasChallenger());
         QCOMPARE(selection.currentPhotoIndex(), qsizetype(0));
     }
+
+    void blinkingInSingleDisplaysTheNextPhotoWithoutSelectingIt()
+    {
+        ComparisonSelection selection(m_photos, *m_session);
+        selection.setGroup({0, 1, 2});
+        selection.setViewMode(ViewMode::Single);
+        selection.selectPhoto(2);
+        selection.setBlinking(true);
+        QCOMPARE(selection.displayedPosition(2), qsizetype(0));
+        QCOMPARE(selection.currentPhotoIndex(), qsizetype(2));
+        selection.setBlinking(false);
+        QCOMPARE(selection.displayedPosition(2), qsizetype(2));
+    }
+
+    void blinkingInDuelSwapsTheChampionAndTheChallenger()
+    {
+        ComparisonSelection selection(m_photos, *m_session);
+        selection.setGroup({0, 1, 2});
+        selection.setViewMode(ViewMode::Duel);
+        selection.selectPhoto(2);
+        selection.setBlinking(true);
+        QCOMPARE(selection.displayedPosition(0), qsizetype(2));
+        QCOMPARE(selection.displayedPosition(2), qsizetype(0));
+        QCOMPARE(selection.championPhotoIndex(), qsizetype(0));
+        QCOMPARE(selection.currentPhotoIndex(), qsizetype(2));
+    }
+
+    void blinkingInTheGridSwapsTheCurrentPhotoAndTheNextOne()
+    {
+        ComparisonSelection selection(m_photos, *m_session);
+        selection.setGroup({0, 1, 2, 3});
+        selection.selectPhoto(1);
+        selection.setBlinking(true);
+        QCOMPARE(selection.displayedPosition(0), qsizetype(0));
+        QCOMPARE(selection.displayedPosition(1), qsizetype(2));
+        QCOMPARE(selection.displayedPosition(2), qsizetype(1));
+        QCOMPARE(selection.displayedPosition(3), qsizetype(3));
+        QCOMPARE(selection.currentPhotoIndex(), qsizetype(1));
+    }
+
+    void aNewGroupStopsBlinking()
+    {
+        ComparisonSelection selection(m_photos, *m_session);
+        selection.setGroup({0, 1, 2});
+        selection.setViewMode(ViewMode::Single);
+        selection.setBlinking(true);
+        selection.setGroup({1, 2, 3});
+        QCOMPARE(selection.displayedPosition(0), qsizetype(0));
+    }
 };
 
 QTEST_GUILESS_MAIN(ComparisonSelectionTest)

@@ -27,6 +27,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QKeySequence>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -355,7 +356,10 @@ void MainWindow::showGroupingSettings()
 
 void MainWindow::showKeyboardShortcuts()
 {
-    ShortcutDialog dialog(*menuBar(), this);
+    // A held key is no action, so the menus cannot list it.
+    const QString blinkKey = QKeySequence(ComparisonView::blinkKey).toString(QKeySequence::NativeText);
+    const QList<ShortcutDialog::Entry> heldKeys{{tr("Blink: Swap With the Next Photo, With the Locked Photo in Duel"), blinkKey}};
+    ShortcutDialog dialog(*menuBar(), heldKeys, this);
     dialog.exec();
 }
 

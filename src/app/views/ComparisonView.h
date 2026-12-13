@@ -22,6 +22,8 @@ class ComparisonView : public QWidget
     Q_OBJECT
 
 public:
+    static constexpr Qt::Key blinkKey = Qt::Key_B;
+
     ComparisonView(const QList<PhotoRecord>& photos, PhotoImageCache& images, const CullingSession& session,
                    QWidget* parent = nullptr);
 
@@ -56,6 +58,9 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
 
 private:
     struct Tile
@@ -119,6 +124,7 @@ private:
     void onImageReady(qsizetype photoIndex);
     void onDecisionsChanged(const QList<qsizetype>& photoIndexes);
     void startTransition();
+    void setBlinking(bool blinking);
 
     void paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount, std::optional<qsizetype> suggestedPhoto);
     void paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount);

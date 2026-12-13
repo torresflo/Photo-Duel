@@ -4,6 +4,7 @@
 #include "culling/CullingSession.h"
 #include "widgets/TileOverlayPainter.h"
 
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -211,6 +212,29 @@ void ComparisonView::mouseDoubleClickEvent(QMouseEvent*)
     toggleActualSize();
 }
 
+void ComparisonView::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() != blinkKey)
+        QWidget::keyPressEvent(event);
+    else if (!event->isAutoRepeat())
+        setBlinking(true);
+}
+
+void ComparisonView::keyReleaseEvent(QKeyEvent* event)
+{
+    if (event->key() != blinkKey)
+        QWidget::keyReleaseEvent(event);
+    else if (!event->isAutoRepeat())
+        setBlinking(false);
+}
+
+void ComparisonView::focusOutEvent(QFocusEvent* event)
+{
+    // The release of a key held while the focus leaves never arrives.
+    setBlinking(false);
+    QWidget::focusOutEvent(event);
+}
+
 QList<ComparisonView::Tile> ComparisonView::tiles() const
 {
     if (m_selection.photoIndexes().isEmpty())
@@ -233,7 +257,7 @@ QList<ComparisonView::Tile> ComparisonView::gridTiles() const
     const QList<QRect> bounds = ComparisonGeometry::tileRects(photoIndexes.size(), tileArea(),
                                                               aspectRatio(photoIndexes.first()), tileSpacing);
     for (qsizetype position = 0; position < bounds.size(); ++position)
-        result.append(createTile(position, bounds[position]));
+        result.append(createTile(m_selection.displayedPosition(position), bounds[position]));
     return result;
 }
 
@@ -242,9 +266,9 @@ QList<ComparisonView::Tile> ComparisonView::duelTiles() const
     const QList<QRect> bounds = duelBounds();
     if (bounds.size() < duelTileCount)
         return {};
-    QList<Tile> result{createTile(m_selection.championPosition(), bounds[0])};
+    QList<Tile> result{createTile(m_selection.displayedPosition(m_selection.championPosition()), bounds[0])};
     if (m_selection.hasChallenger())
-        result.append(createTile(m_selection.currentPosition(), bounds[1]));
+        result.append(createTile(m_selection.displayedPosition(m_selection.currentPosition()), bounds[1]));
     return result;
 }
 
@@ -273,7 +297,7 @@ ComparisonView::Tile ComparisonView::currentTile() const
 {
     switch (viewMode()) {
     case ViewMode::Single:
-        return createTile(m_selection.currentPosition(), rect());
+        return createTile(m_selection.displayedPosition(m_selection.currentPosition()), rect());
     case ViewMode::Duel:
         return duelTiles().value(m_selection.hasChallenger() ? 1 : 0);
     case ViewMode::Grid:
@@ -420,6 +444,13 @@ void ComparisonView::startTransition()
     m_previousFrame = grab();
     m_transitionAnimation.stop();
     m_transitionAnimation.start();
+}
+
+void ComparisonView::setBlinking(bool blinking)
+{
+    m_selection.setBlinking(blinking);
+    requestVisibleImages();
+    update();
 }
 
 void ComparisonView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount,

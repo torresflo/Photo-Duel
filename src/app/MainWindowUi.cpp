@@ -285,6 +285,7 @@ ShortcutHintBar* MainWindowUi::createHintBar()
         {{"Ctrl+Z"}, tr("undo")},
         {{"↑", "↓"}, tr("group")},
         {{"←", "→"}, tr("photo")},
+        {{QKeySequence(ComparisonView::blinkKey).toString(QKeySequence::NativeText)}, tr("hold to blink")},
         {{"D", "F", "G"}, tr("duel / single / grid")},
         {{"Z"}, tr("zoom")},
         {{"H"}, tr("hide overlays")},

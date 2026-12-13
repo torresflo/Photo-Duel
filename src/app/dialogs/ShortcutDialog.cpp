@@ -9,7 +9,7 @@
 #include <QMenuBar>
 #include <QVBoxLayout>
 
-ShortcutDialog::ShortcutDialog(const QMenuBar& menus, QWidget* parent)
+ShortcutDialog::ShortcutDialog(const QMenuBar& menus, const QList<Entry>& heldKeys, QWidget* parent)
     : QDialog(parent)
 {
     setWindowTitle(tr("Keyboard Shortcuts"));
@@ -21,7 +21,7 @@ ShortcutDialog::ShortcutDialog(const QMenuBar& menus, QWidget* parent)
         columnLayouts.append(new QVBoxLayout);
         columns->addLayout(columnLayouts.last());
     }
-    for (const Section& section : sections(menus)) {
+    for (const Section& section : sections(menus, heldKeys)) {
         const auto shortest = std::min_element(columnEntryCounts.begin(), columnEntryCounts.end());
         *shortest += section.entries.size() + 1;
         columnLayouts[shortest - columnEntryCounts.begin()]->addWidget(createSectionBox(section));
@@ -52,7 +52,7 @@ QWidget* ShortcutDialog::createSectionBox(const Section& section)
     return box;
 }
 
-QList<ShortcutDialog::Section> ShortcutDialog::sections(const QMenuBar& menus)
+QList<ShortcutDialog::Section> ShortcutDialog::sections(const QMenuBar& menus, const QList<Entry>& heldKeys)
 {
     QList<Section> result;
     for (const QAction* menuAction : menus.actions()) {
@@ -62,6 +62,8 @@ QList<ShortcutDialog::Section> ShortcutDialog::sections(const QMenuBar& menus)
         if (!menuEntries.isEmpty())
             result.append(Section{cleanText(menuAction->text()), menuEntries});
     }
+    if (!heldKeys.isEmpty())
+        result.append(Section{tr("Hold"), heldKeys});
     return result;
 }
 

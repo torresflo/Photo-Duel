@@ -20,6 +20,7 @@ public:
 
     qsizetype currentPosition() const;
     qsizetype championPosition() const;
+    qsizetype displayedPosition(qsizetype position) const;
     std::optional<qsizetype> currentPhotoIndex() const;
     std::optional<qsizetype> championPhotoIndex() const;
     bool hasChallenger() const;
@@ -36,6 +37,7 @@ public:
     void setViewMode(ViewMode mode);
     void lockCurrentPhoto();
     void keepChallengerValid();
+    void setBlinking(bool blinking);
 
 private:
     static constexpr qsizetype minimumDuelPhotoCount = 3;
@@ -46,9 +48,11 @@ private:
     qsizetype m_currentPosition = 0;
     qsizetype m_championPosition = 0;
     ViewMode m_chosenMode = ViewMode::Grid;
+    bool m_isBlinking = false;
 
     void select(qsizetype position);
     void showChallenger(std::optional<qsizetype> position);
+    qsizetype blinkPartnerPosition() const;
     qsizetype suggestedPosition() const;
     ChallengerCycle challengerCycle() const;
     qsizetype wrappedPosition(qsizetype position) const;

@@ -89,6 +89,7 @@ The app is built as `build/release/src/app/PhotoDuel.exe`.
 | `N` | Next group to do |
 | `←` / `→` | Previous / next photo |
 | `D` / `F` / `G` | Duel / single photo / grid view |
+| Hold `B` | Blink to spot differences: swap the current photo with the next one (with the locked one in duel) |
 | `Z` | Actual size / fit |
 | `H` | Hide the photo overlays |
 | `Ctrl+R` | Show the current photo in Explorer |
