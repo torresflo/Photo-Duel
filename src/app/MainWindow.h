@@ -2,8 +2,7 @@
 
 #include "culling/Decision.h"
 #include "analysis/FolderAnalyzer.h"
-#include "GroupView.h"
-#include "models/GroupFilterModel.h"
+#include "ComparisonView.h"
 #include "grouping/GroupingParameters.h"
 #include "theme/Theme.h"
 
@@ -13,12 +12,11 @@
 class AnalysisRunner;
 class CullingSession;
 class EmptyStateView;
-class GroupListModel;
+class GroupListPanel;
 class HeaderBar;
 class PhotoImageCache;
 class QActionGroup;
 class QLabel;
-class QListView;
 class SegmentedControl;
 class ShortcutHintBar;
 class Toast;
@@ -49,8 +47,6 @@ private:
     CullingSession* m_session = nullptr;
     AnalysisRunner* m_analysisRunner = nullptr;
     QUndoStack* m_undoStack = nullptr;
-    GroupListModel* m_groupListModel = nullptr;
-    GroupFilterModel* m_groupFilter = nullptr;
     QAction* m_openAction = nullptr;
     QAction* m_reopenAction = nullptr;
     QAction* m_applyAction = nullptr;
@@ -74,13 +70,11 @@ private:
     EmptyStateView* m_welcome = nullptr;
     QWidget* m_workspace = nullptr;
     HeaderBar* m_header = nullptr;
-    SegmentedControl* m_filterControl = nullptr;
     SegmentedControl* m_viewModeControl = nullptr;
     QSplitter* m_splitter = nullptr;
-    QWidget* m_groupPanel = nullptr;
-    QListView* m_groupList = nullptr;
+    GroupListPanel* m_groupListPanel = nullptr;
     QStackedWidget* m_viewStack = nullptr;
-    GroupView* m_groupView = nullptr;
+    ComparisonView* m_comparisonView = nullptr;
     EmptyStateView* m_emptyState = nullptr;
     Toast* m_toast = nullptr;
     ShortcutHintBar* m_hintBar = nullptr;
@@ -91,9 +85,6 @@ private:
 
     void createViews();
     QWidget* createWorkspace();
-    QWidget* createGroupPanel();
-    SegmentedControl* createFilterControl();
-    QListView* createGroupList();
     QWidget* createViewArea();
     SegmentedControl* createViewModeControl();
     ShortcutHintBar* createHintBar();
@@ -140,20 +131,9 @@ private:
     void showProgress(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos);
     void finishAnalysis(const FolderAnalysis& analysis, qint64 elapsedMilliseconds);
 
-    PhotoGroup groupAtRow(int row) const;
-    int currentGroupNumber() const;
-    int currentRow() const;
-    void selectGroup(int row);
-    void moveGroupSelection(int offset);
-    void selectNextGroupToDo();
-    void advanceToNextGroup();
-    int nextGroupToDoRow() const;
-    void showGroup(const QModelIndex& current);
-    void refreshGroupFilter();
+    void showGroup(int row);
     void prefetchNeighborGroups(int row);
-    void setGroupFilter(GroupFilterModel::Filter filter);
-    void selectClosestGroup(int sourceRow);
-    void showViewMode(GroupView::ViewMode mode);
+    void showViewMode(ComparisonView::ViewMode mode);
 
     void decideCurrentPhoto(Decision decision);
     void cycleCurrentDecision();

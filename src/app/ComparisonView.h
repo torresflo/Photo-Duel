@@ -16,7 +16,7 @@
 class CullingSession;
 struct TileOverlay;
 
-class GroupView : public QWidget
+class ComparisonView : public QWidget
 {
     Q_OBJECT
 
@@ -28,7 +28,7 @@ public:
         Grid,
     };
 
-    GroupView(PhotoImageCache& images, const CullingSession& session, QWidget* parent = nullptr);
+    ComparisonView(PhotoImageCache& images, const CullingSession& session, QWidget* parent = nullptr);
 
     void setPhotos(const QList<PhotoRecord>* photos);
     void setGroup(const PhotoGroup& group);
@@ -51,7 +51,7 @@ public:
 
 signals:
     void currentPhotoChanged(qsizetype photoIndex, qsizetype position, qsizetype count);
-    void viewModeChanged(GroupView::ViewMode mode);
+    void viewModeChanged(ComparisonView::ViewMode mode);
 
 protected:
     void paintEvent(QPaintEvent* event) override;

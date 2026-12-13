@@ -1,4 +1,4 @@
-#include "GroupView.h"
+#include "ComparisonView.h"
 
 #include "culling/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
@@ -12,7 +12,7 @@
 
 #include <cmath>
 
-GroupView::GroupView(PhotoImageCache& images, const CullingSession& session, QWidget* parent)
+ComparisonView::ComparisonView(PhotoImageCache& images, const CullingSession& session, QWidget* parent)
     : QWidget(parent)
     , m_images(images)
     , m_session(session)
@@ -20,8 +20,8 @@ GroupView::GroupView(PhotoImageCache& images, const CullingSession& session, QWi
     setAttribute(Qt::WA_OpaquePaintEvent);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(200, 150);
-    connect(&m_images, &PhotoImageCache::imageReady, this, &GroupView::onImageReady);
-    connect(&m_session, &CullingSession::decisionsChanged, this, &GroupView::onDecisionsChanged);
+    connect(&m_images, &PhotoImageCache::imageReady, this, &ComparisonView::onImageReady);
+    connect(&m_session, &CullingSession::decisionsChanged, this, &ComparisonView::onDecisionsChanged);
 
     m_decisionAnimation.setDuration(decisionAnimationMilliseconds);
     m_decisionAnimation.setStartValue(0.0);
@@ -36,14 +36,14 @@ GroupView::GroupView(PhotoImageCache& images, const CullingSession& session, QWi
     connect(&m_transitionAnimation, &QVariantAnimation::finished, this, [this] { m_previousFrame = QPixmap(); });
 }
 
-void GroupView::setPhotos(const QList<PhotoRecord>* photos)
+void ComparisonView::setPhotos(const QList<PhotoRecord>* photos)
 {
     m_photos = photos;
     m_photoIndexes.clear();
     setGroup(PhotoGroup{});
 }
 
-void GroupView::setGroup(const PhotoGroup& group)
+void ComparisonView::setGroup(const PhotoGroup& group)
 {
     startTransition();
     m_photoIndexes = m_photos ? group.photoIndexes : QList<qsizetype>();
@@ -61,7 +61,7 @@ void GroupView::setGroup(const PhotoGroup& group)
     emit viewModeChanged(viewMode());
 }
 
-ImageLevel GroupView::levelForGroupSize(qsizetype photoCount) const
+ImageLevel ComparisonView::levelForGroupSize(qsizetype photoCount) const
 {
     const bool showsDuel = m_mode == ViewMode::Duel && photoCount >= minimumDuelPhotoCount;
     const qsizetype tileCount = showsDuel ? duelTileCount : photoCount;
@@ -72,26 +72,26 @@ ImageLevel GroupView::levelForGroupSize(qsizetype photoCount) const
     return neededLevel(fitted, tileCount);
 }
 
-const QList<qsizetype>& GroupView::photoIndexes() const
+const QList<qsizetype>& ComparisonView::photoIndexes() const
 {
     return m_photoIndexes;
 }
 
-std::optional<qsizetype> GroupView::currentPhotoIndex() const
+std::optional<qsizetype> ComparisonView::currentPhotoIndex() const
 {
     if (m_photoIndexes.isEmpty())
         return std::nullopt;
     return m_photoIndexes[m_currentPosition];
 }
 
-std::optional<qsizetype> GroupView::championPhotoIndex() const
+std::optional<qsizetype> ComparisonView::championPhotoIndex() const
 {
     if (viewMode() != ViewMode::Duel || m_photoIndexes.isEmpty())
         return std::nullopt;
     return m_photoIndexes[m_championPosition];
 }
 
-void GroupView::selectPhoto(qsizetype photoIndex)
+void ComparisonView::selectPhoto(qsizetype photoIndex)
 {
     const qsizetype position = m_photoIndexes.indexOf(photoIndex);
     if (position < 0)
@@ -102,7 +102,7 @@ void GroupView::selectPhoto(qsizetype photoIndex)
         showChallenger(challengerCycle().firstFrom(position));
 }
 
-void GroupView::selectNextPhoto()
+void ComparisonView::selectNextPhoto()
 {
     if (viewMode() == ViewMode::Duel)
         showChallenger(challengerCycle().next(m_currentPosition));
@@ -110,7 +110,7 @@ void GroupView::selectNextPhoto()
         setCurrentPosition(wrappedPosition(m_currentPosition + 1));
 }
 
-void GroupView::selectPreviousPhoto()
+void ComparisonView::selectPreviousPhoto()
 {
     if (viewMode() == ViewMode::Duel)
         showChallenger(challengerCycle().previous(m_currentPosition));
@@ -118,7 +118,7 @@ void GroupView::selectPreviousPhoto()
         setCurrentPosition(wrappedPosition(m_currentPosition - 1));
 }
 
-GroupView::ViewMode GroupView::viewMode() const
+ComparisonView::ViewMode ComparisonView::viewMode() const
 {
     // Duel mode stays chosen across groups, but a group too small for it is shown as a grid.
     if (m_mode == ViewMode::Duel && !canDuel())
@@ -126,12 +126,12 @@ GroupView::ViewMode GroupView::viewMode() const
     return m_mode;
 }
 
-bool GroupView::canDuel() const
+bool ComparisonView::canDuel() const
 {
     return m_photoIndexes.size() >= minimumDuelPhotoCount;
 }
 
-void GroupView::setViewMode(ViewMode mode)
+void ComparisonView::setViewMode(ViewMode mode)
 {
     if (mode == m_mode)
         return;
@@ -146,7 +146,7 @@ void GroupView::setViewMode(ViewMode mode)
     keepChallengerValid();
 }
 
-void GroupView::lockCurrentPhoto()
+void ComparisonView::lockCurrentPhoto()
 {
     if (!canDuel())
         return;
@@ -156,7 +156,7 @@ void GroupView::lockCurrentPhoto()
     showChallenger(challengerCycle().firstFrom(challenger));
 }
 
-void GroupView::toggleActualSize()
+void ComparisonView::toggleActualSize()
 {
     if (m_photoIndexes.isEmpty())
         return;
@@ -171,13 +171,13 @@ void GroupView::toggleActualSize()
     zoomAt(anchor, ComparisonGeometry::actualSizeZoom(tile.bounds, imageSize(tile.photoIndex), devicePixelRatioF()));
 }
 
-void GroupView::setOverlaysVisible(bool visible)
+void ComparisonView::setOverlaysVisible(bool visible)
 {
     m_showsOverlays = visible;
     update();
 }
 
-void GroupView::resetZoom()
+void ComparisonView::resetZoom()
 {
     m_zoom = ZoomState{};
     requestVisibleImages();
@@ -185,12 +185,12 @@ void GroupView::resetZoom()
     update();
 }
 
-bool GroupView::isZoomed() const
+bool ComparisonView::isZoomed() const
 {
     return !m_zoom.isFitted();
 }
 
-void GroupView::paintEvent(QPaintEvent*)
+void ComparisonView::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.fillRect(rect(), palette().color(QPalette::Window));
@@ -201,20 +201,20 @@ void GroupView::paintEvent(QPaintEvent*)
     paintTransition(painter);
 }
 
-void GroupView::resizeEvent(QResizeEvent*)
+void ComparisonView::resizeEvent(QResizeEvent*)
 {
     m_fittedImages.clear();
     requestVisibleImages();
 }
 
-void GroupView::wheelEvent(QWheelEvent* event)
+void ComparisonView::wheelEvent(QWheelEvent* event)
 {
     const double steps = event->angleDelta().y() / 120.0;
     zoomAt(event->position().toPoint(), m_zoom.zoom * std::pow(wheelZoomStep, steps));
     event->accept();
 }
 
-void GroupView::mousePressEvent(QMouseEvent* event)
+void ComparisonView::mousePressEvent(QMouseEvent* event)
 {
     const std::optional<Tile> tile = tileAt(event->position().toPoint());
     if (!tile || event->button() != Qt::LeftButton)
@@ -226,7 +226,7 @@ void GroupView::mousePressEvent(QMouseEvent* event)
     updateCursor();
 }
 
-void GroupView::mouseMoveEvent(QMouseEvent* event)
+void ComparisonView::mouseMoveEvent(QMouseEvent* event)
 {
     if (!m_dragTile || m_zoom.isFitted())
         return;
@@ -237,18 +237,18 @@ void GroupView::mouseMoveEvent(QMouseEvent* event)
     update();
 }
 
-void GroupView::mouseReleaseEvent(QMouseEvent*)
+void ComparisonView::mouseReleaseEvent(QMouseEvent*)
 {
     m_dragTile.reset();
     updateCursor();
 }
 
-void GroupView::mouseDoubleClickEvent(QMouseEvent*)
+void ComparisonView::mouseDoubleClickEvent(QMouseEvent*)
 {
     toggleActualSize();
 }
 
-QList<GroupView::Tile> GroupView::tiles() const
+QList<ComparisonView::Tile> ComparisonView::tiles() const
 {
     if (m_photoIndexes.isEmpty())
         return {};
@@ -263,7 +263,7 @@ QList<GroupView::Tile> GroupView::tiles() const
     return gridTiles();
 }
 
-QList<GroupView::Tile> GroupView::gridTiles() const
+QList<ComparisonView::Tile> ComparisonView::gridTiles() const
 {
     QList<Tile> result;
     const QList<QRect> bounds = ComparisonGeometry::tileRects(m_photoIndexes.size(), tileArea(),
@@ -273,7 +273,7 @@ QList<GroupView::Tile> GroupView::gridTiles() const
     return result;
 }
 
-QList<GroupView::Tile> GroupView::duelTiles() const
+QList<ComparisonView::Tile> ComparisonView::duelTiles() const
 {
     const QList<QRect> bounds = duelBounds();
     if (bounds.size() < duelTileCount)
@@ -284,24 +284,24 @@ QList<GroupView::Tile> GroupView::duelTiles() const
     return result;
 }
 
-QList<QRect> GroupView::duelBounds() const
+QList<QRect> ComparisonView::duelBounds() const
 {
     return ComparisonGeometry::tileRects(duelTileCount, tileArea(), aspectRatio(m_photoIndexes[m_championPosition]),
                                          tileSpacing);
 }
 
-bool GroupView::hasChallenger() const
+bool ComparisonView::hasChallenger() const
 {
     return m_currentPosition != m_championPosition;
 }
 
-QRect GroupView::tileArea() const
+QRect ComparisonView::tileArea() const
 {
     // Leaves room around the edge tiles for the selection outline drawn outside the photo.
     return rect().adjusted(tileMargin, tileMargin, -tileMargin, -tileMargin);
 }
 
-std::optional<GroupView::Tile> GroupView::tileAt(const QPoint& point) const
+std::optional<ComparisonView::Tile> ComparisonView::tileAt(const QPoint& point) const
 {
     for (const Tile& tile : tiles()) {
         if (tile.bounds.contains(point))
@@ -310,7 +310,7 @@ std::optional<GroupView::Tile> GroupView::tileAt(const QPoint& point) const
     return std::nullopt;
 }
 
-GroupView::Tile GroupView::currentTile() const
+ComparisonView::Tile ComparisonView::currentTile() const
 {
     switch (viewMode()) {
     case ViewMode::Single:
@@ -323,7 +323,7 @@ GroupView::Tile GroupView::currentTile() const
     return gridTiles().value(m_currentPosition);
 }
 
-QSizeF GroupView::imageSize(qsizetype photoIndex) const
+QSizeF ComparisonView::imageSize(qsizetype photoIndex) const
 {
     const QSize oriented = (*m_photos)[photoIndex].orientedPixelSize();
     if (oriented.isValid() && !oriented.isEmpty())
@@ -332,13 +332,13 @@ QSizeF GroupView::imageSize(qsizetype photoIndex) const
     return available.isNull() ? QSizeF(defaultAspectRatio, 1.0) : QSizeF(available.size());
 }
 
-double GroupView::aspectRatio(qsizetype photoIndex) const
+double ComparisonView::aspectRatio(qsizetype photoIndex) const
 {
     const QSizeF size = imageSize(photoIndex);
     return size.width() / size.height();
 }
 
-ImageLevel GroupView::neededLevel(const QRectF& display, qsizetype tileCount) const
+ImageLevel ComparisonView::neededLevel(const QRectF& display, qsizetype tileCount) const
 {
     const double longSide = std::max(display.width(), display.height()) * devicePixelRatioF();
     const ImageLevel level = PhotoImageCache::levelForLongSide(longSide);
@@ -347,7 +347,7 @@ ImageLevel GroupView::neededLevel(const QRectF& display, qsizetype tileCount) co
     return level;
 }
 
-void GroupView::requestVisibleImages()
+void ComparisonView::requestVisibleImages()
 {
     const QList<Tile> visibleTiles = tiles();
     for (const Tile& tile : visibleTiles)
@@ -361,7 +361,7 @@ void GroupView::requestVisibleImages()
     }
 }
 
-QList<qsizetype> GroupView::prefetchPositions(const Tile& tile) const
+QList<qsizetype> ComparisonView::prefetchPositions(const Tile& tile) const
 {
     switch (viewMode()) {
     case ViewMode::Single:
@@ -378,13 +378,13 @@ QList<qsizetype> GroupView::prefetchPositions(const Tile& tile) const
     return {};
 }
 
-qsizetype GroupView::wrappedPosition(qsizetype position) const
+qsizetype ComparisonView::wrappedPosition(qsizetype position) const
 {
     const qsizetype count = m_photoIndexes.size();
     return count == 0 ? 0 : (position % count + count) % count;
 }
 
-void GroupView::setCurrentPosition(qsizetype position)
+void ComparisonView::setCurrentPosition(qsizetype position)
 {
     if (m_photoIndexes.isEmpty())
         return;
@@ -398,7 +398,7 @@ void GroupView::setCurrentPosition(qsizetype position)
     emit currentPhotoChanged(m_photoIndexes[m_currentPosition], m_currentPosition, m_photoIndexes.size());
 }
 
-void GroupView::setMode(ViewMode mode)
+void ComparisonView::setMode(ViewMode mode)
 {
     m_mode = mode;
     m_fittedImages.clear();
@@ -407,7 +407,7 @@ void GroupView::setMode(ViewMode mode)
     emit viewModeChanged(viewMode());
 }
 
-qsizetype GroupView::suggestedPosition() const
+qsizetype ComparisonView::suggestedPosition() const
 {
     if (m_photoIndexes.isEmpty())
         return 0;
@@ -415,7 +415,7 @@ qsizetype GroupView::suggestedPosition() const
     return best ? m_photoIndexes.indexOf(*best) : 0;
 }
 
-ChallengerCycle GroupView::challengerCycle() const
+ChallengerCycle ComparisonView::challengerCycle() const
 {
     QList<Decision> decisions;
     for (const qsizetype photoIndex : m_photoIndexes)
@@ -423,18 +423,18 @@ ChallengerCycle GroupView::challengerCycle() const
     return ChallengerCycle(decisions, m_championPosition);
 }
 
-void GroupView::showChallenger(std::optional<qsizetype> position)
+void ComparisonView::showChallenger(std::optional<qsizetype> position)
 {
     // Without any challenger left, the champion becomes the current photo, so keys decide it.
     setCurrentPosition(position.value_or(m_championPosition));
 }
 
-void GroupView::keepChallengerValid()
+void ComparisonView::keepChallengerValid()
 {
     showChallenger(challengerCycle().firstFrom(m_currentPosition));
 }
 
-void GroupView::zoomAt(const QPoint& point, double zoom)
+void ComparisonView::zoomAt(const QPoint& point, double zoom)
 {
     if (m_photoIndexes.isEmpty())
         return;
@@ -445,7 +445,7 @@ void GroupView::zoomAt(const QPoint& point, double zoom)
     update();
 }
 
-void GroupView::updateCursor()
+void ComparisonView::updateCursor()
 {
     if (m_zoom.isFitted())
         unsetCursor();
@@ -453,13 +453,13 @@ void GroupView::updateCursor()
         setCursor(m_dragTile ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
 }
 
-void GroupView::onImageReady(qsizetype photoIndex)
+void ComparisonView::onImageReady(qsizetype photoIndex)
 {
     if (m_photoIndexes.contains(photoIndex))
         update();
 }
 
-void GroupView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
+void ComparisonView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
 {
     m_animatedPhotos.clear();
     for (const qsizetype photoIndex : photoIndexes) {
@@ -475,7 +475,7 @@ void GroupView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
     update();
 }
 
-void GroupView::startTransition()
+void ComparisonView::startTransition()
 {
     if (!isVisible() || m_photoIndexes.isEmpty())
         return;
@@ -485,7 +485,7 @@ void GroupView::startTransition()
     m_transitionAnimation.start();
 }
 
-void GroupView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount)
+void ComparisonView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount)
 {
     const Decision decision = m_session.decision(tile.photoIndex);
     paintImage(painter, tile, tileCount);
@@ -503,26 +503,26 @@ void GroupView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCou
         TileOverlayPainter(painter).paint(imageRect, overlay(tile, decision));
 }
 
-QRect GroupView::visibleImageRect(const Tile& tile) const
+QRect ComparisonView::visibleImageRect(const Tile& tile) const
 {
     const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
     return (display & QRectF(tile.bounds)).toRect();
 }
 
-void GroupView::paintSelection(QPainter& painter, const QRect& imageRect) const
+void ComparisonView::paintSelection(QPainter& painter, const QRect& imageRect) const
 {
     const double outset = selectionGap + selectionWidth / 2.0;
     paintOutline(painter, QRectF(imageRect).adjusted(-outset, -outset, outset, outset), palette().color(QPalette::Highlight),
                  selectionWidth);
 }
 
-void GroupView::paintKeptBorder(QPainter& painter, const QRect& imageRect) const
+void ComparisonView::paintKeptBorder(QPainter& painter, const QRect& imageRect) const
 {
     const double inset = keptBorderWidth / 2.0;
     paintOutline(painter, QRectF(imageRect).adjusted(inset, inset, -inset, -inset), Theme::keepColor(), keptBorderWidth);
 }
 
-void GroupView::paintOutline(QPainter& painter, const QRectF& rect, const QColor& color, double width) const
+void ComparisonView::paintOutline(QPainter& painter, const QRectF& rect, const QColor& color, double width) const
 {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
@@ -532,7 +532,7 @@ void GroupView::paintOutline(QPainter& painter, const QRectF& rect, const QColor
     painter.restore();
 }
 
-TileOverlay GroupView::overlay(const Tile& tile, Decision decision) const
+TileOverlay ComparisonView::overlay(const Tile& tile, Decision decision) const
 {
     const PhotoRecord& photo = (*m_photos)[tile.photoIndex];
     const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
@@ -549,14 +549,14 @@ TileOverlay GroupView::overlay(const Tile& tile, Decision decision) const
     return overlay;
 }
 
-double GroupView::decisionScale(qsizetype photoIndex) const
+double ComparisonView::decisionScale(qsizetype photoIndex) const
 {
     if (m_decisionAnimation.state() != QAbstractAnimation::Running || !m_animatedPhotos.contains(photoIndex))
         return 1.0;
     return 1.0 + decisionPopScale * (1.0 - m_decisionAnimation.currentValue().toDouble());
 }
 
-std::optional<int> GroupView::zoomPercent(const Tile& tile) const
+std::optional<int> ComparisonView::zoomPercent(const Tile& tile) const
 {
     if (m_zoom.isFitted())
         return std::nullopt;
@@ -565,7 +565,7 @@ std::optional<int> GroupView::zoomPercent(const Tile& tile) const
     return qRound(display.width() * devicePixelRatioF() / size.width() * 100);
 }
 
-void GroupView::paintTransition(QPainter& painter) const
+void ComparisonView::paintTransition(QPainter& painter) const
 {
     if (m_previousFrame.isNull() || m_transitionAnimation.state() != QAbstractAnimation::Running)
         return;
@@ -575,7 +575,7 @@ void GroupView::paintTransition(QPainter& painter) const
     painter.restore();
 }
 
-void GroupView::paintNoChallenger(QPainter& painter) const
+void ComparisonView::paintNoChallenger(QPainter& painter) const
 {
     if (viewMode() != ViewMode::Duel || m_photoIndexes.isEmpty() || hasChallenger())
         return;
@@ -586,7 +586,7 @@ void GroupView::paintNoChallenger(QPainter& painter) const
     painter.restore();
 }
 
-void GroupView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount)
+void ComparisonView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount)
 {
     const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
     const QImage source = m_images.bestAvailableImage(tile.photoIndex, neededLevel(display, tileCount));
@@ -610,7 +610,7 @@ void GroupView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCo
     painter.restore();
 }
 
-QImage GroupView::fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size)
+QImage ComparisonView::fittedImage(qsizetype photoIndex, const QImage& source, const QSize& size)
 {
     const auto cached = m_fittedImages.constFind(photoIndex);
     if (cached != m_fittedImages.cend() && cached->sourceKey == source.cacheKey() && cached->image.size() == size)
