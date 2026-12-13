@@ -1,4 +1,6 @@
 qt_add_executable(PhotoDuel WIN32
+    AppSettings.cpp
+    AppSettings.h
     ApplyDecisionsFlow.cpp
     ApplyDecisionsFlow.h
     ComparisonView.cpp

@@ -114,7 +114,6 @@ private:
     void setThemeMode(Theme::Mode mode);
     void showWelcome();
     void reopenLastFolder();
-    void saveGroupingParameters() const;
     void chooseFolder();
     void showCurrentPhotoInExplorer();
     void showGroupingSettings();

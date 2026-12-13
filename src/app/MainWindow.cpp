@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "AppSettings.h"
 #include "ApplyDecisionsFlow.h"
 #include "ComparisonView.h"
 #include "CountText.h"
@@ -10,7 +11,6 @@
 #include "culling/CullingSession.h"
 #include "culling/DecisionStore.h"
 #include "dialogs/GroupingDialog.h"
-#include "grouping/GroupingSettings.h"
 #include "loading/PhotoImageCache.h"
 #include "trash/TrashPlan.h"
 #include "dialogs/ShortcutDialog.h"
@@ -31,7 +31,6 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
-#include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -67,7 +66,7 @@ MainWindow::MainWindow(QWidget* parent)
 void MainWindow::openFolder(const QString& folderPath)
 {
     stopAnalysis();
-    QSettings().setValue("lastFolder", folderPath);
+    AppSettings::setLastFolder(folderPath);
     setWindowTitle(QString("Photo Duel - %1").arg(QFileInfo(folderPath).fileName()));
     m_header->setFolder(folderPath);
     m_header->setStatus(tr("Reading photos…"));
@@ -80,29 +79,27 @@ void MainWindow::openFolder(const QString& folderPath)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    QSettings settings;
-    settings.setValue("window/geometry", saveGeometry());
-    settings.setValue("window/splitter", m_splitter->saveState());
+    AppSettings::setWindowGeometry(saveGeometry());
+    AppSettings::setSplitterState(m_splitter->saveState());
     event->accept();
 }
 
 void MainWindow::restoreSettings()
 {
-    QSettings settings;
-    restoreGeometry(settings.value("window/geometry").toByteArray());
-    m_splitter->restoreState(settings.value("window/splitter").toByteArray());
+    restoreGeometry(AppSettings::windowGeometry());
+    m_splitter->restoreState(AppSettings::splitterState());
     // The saved state includes a handle width, so the thin handle is set after restoring it.
     m_splitter->setHandleWidth(1);
-    m_parameters = GroupingSettings(settings).load();
-    m_hintBarAction->setChecked(settings.value("view/shortcutHints", true).toBool());
+    m_parameters = AppSettings::groupingParameters();
+    m_hintBarAction->setChecked(AppSettings::showsShortcutHints());
     m_fullScreenAction->setChecked(isFullScreen());
-    setThemeMode(Theme::modeFromName(settings.value("appearance/theme").toString()));
+    setThemeMode(AppSettings::themeMode());
 }
 
 void MainWindow::setThemeMode(Theme::Mode mode)
 {
     m_theme->setMode(mode);
-    QSettings().setValue("appearance/theme", Theme::modeName(mode));
+    AppSettings::setThemeMode(mode);
     for (QAction* action : m_themeActions->actions())
         action->setChecked(action->data().toInt() == static_cast<int>(mode));
 }
@@ -110,7 +107,7 @@ void MainWindow::setThemeMode(Theme::Mode mode)
 void MainWindow::showWelcome()
 {
     QList<QAction*> actions{m_openAction};
-    const QFileInfo lastFolder(QSettings().value("lastFolder").toString());
+    const QFileInfo lastFolder(AppSettings::lastFolder());
     if (lastFolder.isDir()) {
         m_reopenAction->setText(tr("Reopen %1").arg(lastFolder.fileName().replace('&', "&&")));
         actions.append(m_reopenAction);
@@ -125,13 +122,7 @@ void MainWindow::showWelcome()
 
 void MainWindow::reopenLastFolder()
 {
-    openFolder(QSettings().value("lastFolder").toString());
-}
-
-void MainWindow::saveGroupingParameters() const
-{
-    QSettings settings;
-    GroupingSettings(settings).save(m_parameters);
+    openFolder(AppSettings::lastFolder());
 }
 
 void MainWindow::createViews()
@@ -229,7 +220,7 @@ ShortcutHintBar* MainWindow::createHintBar()
 void MainWindow::setHintBarVisible(bool visible)
 {
     m_hintBar->setVisible(visible);
-    QSettings().setValue("view/shortcutHints", visible);
+    AppSettings::setShowsShortcutHints(visible);
 }
 
 void MainWindow::setFullScreen(bool fullScreen)
@@ -502,7 +493,7 @@ void MainWindow::stopAnalysis()
 void MainWindow::regroup(const GroupingParameters& parameters)
 {
     m_parameters = parameters;
-    saveGroupingParameters();
+    AppSettings::setGroupingParameters(parameters);
     if (m_analysis.photos.isEmpty())
         return;
     stopAnalysis();
@@ -547,8 +538,7 @@ void MainWindow::selectGroupNearPhoto(qsizetype photoIndex)
 
 void MainWindow::chooseFolder()
 {
-    const QString lastFolder = QSettings().value("lastFolder").toString();
-    const QString folderPath = QFileDialog::getExistingDirectory(this, tr("Open Folder"), lastFolder);
+    const QString folderPath = QFileDialog::getExistingDirectory(this, tr("Open Folder"), AppSettings::lastFolder());
     if (!folderPath.isEmpty())
         openFolder(folderPath);
 }
