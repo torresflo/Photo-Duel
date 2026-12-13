@@ -28,5 +28,4 @@ private:
     bool confirm(const TrashPlan& plan) const;
     TrashReport moveToTrash(const TrashPlan& plan) const;
     void showReport(const TrashReport& report) const;
-    QString fileName(qsizetype photoIndex) const;
 };

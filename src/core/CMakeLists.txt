@@ -7,6 +7,8 @@ add_library(PhotoDuelCore STATIC
     analysis/FolderAnalyzer.h
     analysis/FolderScanner.cpp
     analysis/FolderScanner.h
+    analysis/PhotoDescription.cpp
+    analysis/PhotoDescription.h
     analysis/PhotoRecord.h
     culling/BestPhotoPicker.cpp
     culling/BestPhotoPicker.h

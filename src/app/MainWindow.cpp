@@ -6,6 +6,7 @@
 #include "DecisionController.h"
 #include "GroupListPanel.h"
 #include "analysis/AnalysisRunner.h"
+#include "analysis/PhotoDescription.h"
 #include "culling/CullingSession.h"
 #include "culling/DecisionStore.h"
 #include "dialogs/GroupingDialog.h"
@@ -27,7 +28,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
-#include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
@@ -696,23 +696,10 @@ void MainWindow::moveRejectedPhotosToTrash()
         openFolder(m_analysis.folderPath);
 }
 
-QString MainWindow::fileName(qsizetype photoIndex) const
-{
-    return QFileInfo(m_analysis.photos[photoIndex].file.path).fileName();
-}
-
 void MainWindow::showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count)
 {
-    const PhotoRecord& photo = m_analysis.photos[photoIndex];
-    QStringList parts{QString("%1/%2").arg(position + 1).arg(count), fileName(photoIndex)};
-    const QSize pixelSize = photo.orientedPixelSize();
-    if (!pixelSize.isEmpty())
-        parts.append(QString("%1 × %2").arg(pixelSize.width()).arg(pixelSize.height()));
-    parts.append(QLocale().formattedDataSize(photo.file.size));
-    const QString exposure = describeExposure(photo.metadata);
-    if (!exposure.isEmpty())
-        parts.append(exposure);
-    m_photoLabel->setText(parts.join(" · "));
+    const QString summary = PhotoDescription::summary(m_analysis.photos[photoIndex]);
+    m_photoLabel->setText(QString("%1/%2 · %3").arg(position + 1).arg(count).arg(summary));
 }
 
 void MainWindow::updateDecisionSummary()
@@ -768,20 +755,4 @@ void MainWindow::showAllGroupsDoneState()
                              tr("Apply your decisions to move the %1 to the Recycle Bin.")
                                  .arg(CountText::format(rejected, tr("rejected photo"), tr("rejected photos"))),
                              {m_applyAction, m_showAllAction});
-}
-
-QString MainWindow::describeExposure(const PhotoMetadata& metadata) const
-{
-    QStringList parts;
-    if (metadata.exposureTimeSeconds && *metadata.exposureTimeSeconds > 0) {
-        const double seconds = *metadata.exposureTimeSeconds;
-        parts.append(seconds < 1.0 ? QString("1/%1 s").arg(std::round(1.0 / seconds)) : QString("%1 s").arg(seconds, 0, 'f', 1));
-    }
-    if (metadata.apertureFNumber)
-        parts.append(QString("f/%1").arg(*metadata.apertureFNumber, 0, 'f', 1));
-    if (metadata.isoSensitivity)
-        parts.append(QString("ISO %1").arg(*metadata.isoSensitivity));
-    if (metadata.focalLengthMillimeters)
-        parts.append(QString("%1 mm").arg(*metadata.focalLengthMillimeters, 0, 'f', 1));
-    return parts.join(" · ");
 }

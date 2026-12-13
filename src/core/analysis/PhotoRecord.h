@@ -4,6 +4,8 @@
 #include "analysis/FolderScanner.h"
 #include "metadata/PhotoMetadata.h"
 
+#include <QFileInfo>
+
 #include <optional>
 
 struct PhotoRecord
@@ -13,6 +15,11 @@ struct PhotoRecord
     std::optional<quint64> perceptualHash;
     std::optional<ColorHistogram> colorHistogram;
     std::optional<double> sharpness;
+
+    QString fileName() const
+    {
+        return QFileInfo(file.path).fileName();
+    }
 
     qint64 timestampMilliseconds() const
     {

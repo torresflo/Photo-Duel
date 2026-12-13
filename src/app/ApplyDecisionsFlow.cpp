@@ -4,7 +4,6 @@
 #include "trash/RecycleBin.h"
 #include "widgets/Toast.h"
 
-#include <QFileInfo>
 #include <QLocale>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -54,7 +53,7 @@ bool ApplyDecisionsFlow::confirm(const TrashPlan& plan) const
     box.setInformativeText(information);
     QStringList fileNames;
     for (const qsizetype photoIndex : plan.photoIndexes)
-        fileNames.append(fileName(photoIndex));
+        fileNames.append(m_analysis.photos[photoIndex].fileName());
     box.setDetailedText(fileNames.join("\n"));
     box.exec();
     return box.clickedButton() == moveButton;
@@ -92,12 +91,7 @@ void ApplyDecisionsFlow::showReport(const TrashReport& report) const
     box.setInformativeText(report.movedPhotoIndexes.isEmpty() ? stayRejected : moved + ". " + stayRejected);
     QStringList lines;
     for (const TrashFailure& failure : report.failures)
-        lines.append(QString("%1: %2").arg(fileName(failure.photoIndex), failure.reason));
+        lines.append(QString("%1: %2").arg(m_analysis.photos[failure.photoIndex].fileName(), failure.reason));
     box.setDetailedText(lines.join("\n"));
     box.exec();
-}
-
-QString ApplyDecisionsFlow::fileName(qsizetype photoIndex) const
-{
-    return QFileInfo(m_analysis.photos[photoIndex].file.path).fileName();
 }

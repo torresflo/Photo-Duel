@@ -5,7 +5,6 @@
 #include "theme/Theme.h"
 #include "widgets/TileOverlayPainter.h"
 
-#include <QFileInfo>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -542,7 +541,7 @@ TileOverlay ComparisonView::overlay(const Tile& tile, Decision decision) const
     overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_championPosition;
     overlay.decision = decision;
     overlay.decisionScale = decisionScale(tile.photoIndex);
-    overlay.fileName = QFileInfo(photo.file.path).fileName();
+    overlay.fileName = photo.fileName();
     overlay.offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
     overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(*m_photos, m_photoIndexes, tile.photoIndex);
     overlay.zoomPercent = zoomPercent(tile);

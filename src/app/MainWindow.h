@@ -137,12 +137,10 @@ private:
     void showViewMode(ComparisonView::ViewMode mode);
 
     void moveRejectedPhotosToTrash();
-    QString fileName(qsizetype photoIndex) const;
 
     void showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count);
     void updateDecisionSummary();
     void updateEmptyState();
     void showEmptyState();
     void showAllGroupsDoneState();
-    QString describeExposure(const PhotoMetadata& metadata) const;
 };
