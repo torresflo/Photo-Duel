@@ -27,7 +27,7 @@ public:
 
     void clear();
     void setGroup(const PhotoGroup& group);
-    ImageLevel levelForGroupSize(qsizetype photoCount) const;
+    void prefetchGroup(const PhotoGroup& group);
 
     const QList<qsizetype>& photoIndexes() const;
     std::optional<qsizetype> currentPhotoIndex() const;
@@ -63,6 +63,8 @@ private:
         qsizetype position = 0;
         qsizetype photoIndex = 0;
         QRect bounds;
+        QSizeF imageSize;
+        QRectF displayRect;
     };
 
     struct FittedImage
@@ -95,6 +97,7 @@ private:
     QVariantAnimation m_transitionAnimation;
     QPixmap m_previousFrame;
 
+    ImageLevel levelForGroupSize(qsizetype photoCount) const;
     QList<Tile> tiles() const;
     QList<Tile> gridTiles() const;
     QList<Tile> duelTiles() const;
@@ -102,6 +105,7 @@ private:
     QRect tileArea() const;
     std::optional<Tile> tileAt(const QPoint& point) const;
     Tile currentTile() const;
+    Tile createTile(qsizetype position, const QRect& bounds) const;
     QSizeF imageSize(qsizetype photoIndex) const;
     double aspectRatio(qsizetype photoIndex) const;
     ImageLevel neededLevel(const QRectF& display, qsizetype tileCount) const;
@@ -116,10 +120,10 @@ private:
     void onDecisionsChanged(const QList<qsizetype>& photoIndexes);
     void startTransition();
 
-    void paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount);
+    void paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount, std::optional<qsizetype> suggestedPhoto);
     void paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount);
     QRect visibleImageRect(const Tile& tile) const;
-    TileOverlay overlay(const Tile& tile) const;
+    TileOverlay overlay(const Tile& tile, std::optional<qsizetype> suggestedPhoto) const;
     double decisionScale(qsizetype photoIndex) const;
     std::optional<int> zoomPercent(const Tile& tile) const;
     void paintTransition(QPainter& painter) const;

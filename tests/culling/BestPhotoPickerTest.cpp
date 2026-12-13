@@ -35,21 +35,26 @@ private slots:
     {
         const QList<PhotoRecord> partial = photos({10.0, std::nullopt});
         QVERIFY(!BestPhotoPicker::bestPhoto(partial, {0, 1}));
-        QVERIFY(!BestPhotoPicker::relativeSharpness(partial, {0, 1}, 0));
         QVERIFY(!BestPhotoPicker::bestPhoto(partial, {}));
     }
 
     void relativeSharpnessIsAFractionOfTheBest()
     {
         const QList<PhotoRecord> scored = photos({10.0, 40.0});
-        QCOMPARE(*BestPhotoPicker::relativeSharpness(scored, {0, 1}, 0), 0.25);
-        QCOMPARE(*BestPhotoPicker::relativeSharpness(scored, {0, 1}, 1), 1.0);
+        QCOMPARE(*BestPhotoPicker::relativeSharpness(scored[0], scored[1]), 0.25);
+        QCOMPARE(*BestPhotoPicker::relativeSharpness(scored[1], scored[1]), 1.0);
+    }
+
+    void noRelativeSharpnessForAnUnscoredPhoto()
+    {
+        const QList<PhotoRecord> partial = photos({std::nullopt, 40.0});
+        QVERIFY(!BestPhotoPicker::relativeSharpness(partial[0], partial[1]));
     }
 
     void noRelativeSharpnessForFlatGroup()
     {
         const QList<PhotoRecord> flat = photos({0.0, 0.0});
-        QVERIFY(!BestPhotoPicker::relativeSharpness(flat, {0, 1}, 0));
+        QVERIFY(!BestPhotoPicker::relativeSharpness(flat[0], flat[1]));
     }
 };
 

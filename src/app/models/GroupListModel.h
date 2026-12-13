@@ -27,9 +27,9 @@ public:
         SpanSecondsRole,
     };
 
-    GroupListModel(ThumbnailCache& thumbnails, const CullingSession& session, QObject* parent = nullptr);
+    GroupListModel(const QList<PhotoRecord>& photos, ThumbnailCache& thumbnails, const CullingSession& session,
+                   QObject* parent = nullptr);
 
-    void setPhotos(const QList<PhotoRecord>* photos);
     void appendGroups(const QList<PhotoGroup>& groups);
     void clearGroups();
     PhotoGroup group(int row) const;
@@ -40,9 +40,9 @@ public:
     QVariant data(const QModelIndex& index, int role) const override;
 
 private:
+    const QList<PhotoRecord>& m_photos;
     ThumbnailCache& m_thumbnails;
     const CullingSession& m_session;
-    const QList<PhotoRecord>* m_photos = nullptr;
     QList<PhotoGroup> m_groups;
     QHash<qsizetype, int> m_rowByPhoto;
 

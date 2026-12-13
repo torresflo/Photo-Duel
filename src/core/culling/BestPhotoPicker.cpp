@@ -15,11 +15,9 @@ std::optional<qsizetype> BestPhotoPicker::bestPhoto(const QList<PhotoRecord>& ph
     return best;
 }
 
-std::optional<double> BestPhotoPicker::relativeSharpness(const QList<PhotoRecord>& photos,
-                                                         const QList<qsizetype>& photoIndexes, qsizetype photoIndex)
+std::optional<double> BestPhotoPicker::relativeSharpness(const PhotoRecord& photo, const PhotoRecord& best)
 {
-    const std::optional<qsizetype> best = bestPhoto(photos, photoIndexes);
-    if (!best || *photos[*best].sharpness <= 0.0)
+    if (!photo.sharpness || !best.sharpness || *best.sharpness <= 0.0)
         return std::nullopt;
-    return *photos[photoIndex].sharpness / *photos[*best].sharpness;
+    return *photo.sharpness / *best.sharpness;
 }

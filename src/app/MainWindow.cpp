@@ -379,7 +379,7 @@ void MainWindow::showPhotos(const QList<PhotoRecord>& photos)
     m_session->open(m_analysis.folderPath, m_analysis.photos);
     m_coverThumbnails->setPhotos(m_analysis.photos);
     m_images->setPhotos(m_analysis.photos);
-    m_ui->groupListPanel->setPhotos(&m_analysis.photos);
+    m_ui->groupListPanel->clearGroups();
     m_ui->comparisonView->clear();
     m_ui->header->setStatus(tr("%1 photos · comparing…").arg(photos.size()));
     m_ui->header->showAnalysisProgress(0, photos.size());
@@ -442,14 +442,8 @@ void MainWindow::showGroup(int row)
 
 void MainWindow::prefetchNeighborGroups(int row)
 {
-    for (const int offset : {1, 2, -1}) {
-        const PhotoGroup group = m_ui->groupListPanel->groupAtRow(row + offset);
-        const ImageLevel level = m_ui->comparisonView->levelForGroupSize(group.photoIndexes.size());
-        for (const qsizetype photoIndex : group.photoIndexes)
-            m_images->request(photoIndex, ImageLevel::Thumbnail, RequestPriority::Prefetch);
-        for (const qsizetype photoIndex : group.photoIndexes)
-            m_images->request(photoIndex, level, RequestPriority::Prefetch);
-    }
+    for (const int offset : {1, 2, -1})
+        m_ui->comparisonView->prefetchGroup(m_ui->groupListPanel->groupAtRow(row + offset));
 }
 
 void MainWindow::showViewMode(ViewMode mode)

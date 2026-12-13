@@ -5,22 +5,15 @@
 
 #include <QSet>
 
-GroupListModel::GroupListModel(ThumbnailCache& thumbnails, const CullingSession& session, QObject* parent)
+GroupListModel::GroupListModel(const QList<PhotoRecord>& photos, ThumbnailCache& thumbnails,
+                               const CullingSession& session, QObject* parent)
     : QAbstractListModel(parent)
+    , m_photos(photos)
     , m_thumbnails(thumbnails)
     , m_session(session)
 {
     connect(&m_thumbnails, &ThumbnailCache::thumbnailReady, this, &GroupListModel::refreshCover);
     connect(&m_session, &CullingSession::decisionsChanged, this, &GroupListModel::refreshDecisions);
-}
-
-void GroupListModel::setPhotos(const QList<PhotoRecord>* photos)
-{
-    beginResetModel();
-    m_photos = photos;
-    m_groups.clear();
-    m_rowByPhoto.clear();
-    endResetModel();
 }
 
 void GroupListModel::appendGroups(const QList<PhotoGroup>& groups)
@@ -67,7 +60,7 @@ int GroupListModel::rowCount(const QModelIndex& parent) const
 
 QVariant GroupListModel::data(const QModelIndex& index, int role) const
 {
-    if (!m_photos || !index.isValid() || index.row() >= m_groups.size())
+    if (!index.isValid() || index.row() >= m_groups.size())
         return {};
     const PhotoGroup& group = m_groups[index.row()];
     switch (role) {
@@ -96,14 +89,14 @@ QVariant GroupListModel::data(const QModelIndex& index, int role) const
 
 QDateTime GroupListModel::startTime(const PhotoGroup& group) const
 {
-    const PhotoRecord& first = (*m_photos)[group.photoIndexes.first()];
+    const PhotoRecord& first = m_photos[group.photoIndexes.first()];
     return first.metadata.captureTime.value_or(first.file.lastModified);
 }
 
 double GroupListModel::spanSeconds(const PhotoGroup& group) const
 {
-    const PhotoRecord& first = (*m_photos)[group.photoIndexes.first()];
-    const PhotoRecord& last = (*m_photos)[group.photoIndexes.last()];
+    const PhotoRecord& first = m_photos[group.photoIndexes.first()];
+    const PhotoRecord& last = m_photos[group.photoIndexes.last()];
     return (last.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
 }
 

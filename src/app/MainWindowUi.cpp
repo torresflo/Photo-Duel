@@ -225,7 +225,7 @@ QWidget* MainWindowUi::createWorkspace(const QList<PhotoRecord>& photos, PhotoIm
     SegmentedControl* viewModeControl = createViewModeControl();
     header = new HeaderBar(*applyAction, *viewModeControl);
     // In the order of GroupFilterModel::Filter.
-    groupListPanel = new GroupListPanel(thumbnails, session, {showToDoAction, showDoneAction, showAllAction});
+    groupListPanel = new GroupListPanel(photos, thumbnails, session, {showToDoAction, showDoneAction, showAllAction});
     splitter = new QSplitter;
     splitter->addWidget(groupListPanel);
     splitter->addWidget(createViewArea(photos, images, session));

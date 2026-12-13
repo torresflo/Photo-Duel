@@ -50,6 +50,15 @@ void ComparisonView::setGroup(const PhotoGroup& group)
     showGroup();
 }
 
+void ComparisonView::prefetchGroup(const PhotoGroup& group)
+{
+    const ImageLevel level = levelForGroupSize(group.photoIndexes.size());
+    for (const qsizetype photoIndex : group.photoIndexes)
+        m_images.request(photoIndex, ImageLevel::Thumbnail, RequestPriority::Prefetch);
+    for (const qsizetype photoIndex : group.photoIndexes)
+        m_images.request(photoIndex, level, RequestPriority::Prefetch);
+}
+
 ImageLevel ComparisonView::levelForGroupSize(qsizetype photoCount) const
 {
     const qsizetype tileCount = m_selection.viewModeFor(photoCount) == ViewMode::Duel ? duelTileCount : photoCount;
@@ -122,7 +131,7 @@ void ComparisonView::toggleActualSize()
     const std::optional<Tile> hovered = tileAt(cursor);
     const Tile tile = hovered.value_or(currentTile());
     const QPoint anchor = hovered ? cursor : tile.bounds.center();
-    zoomAt(anchor, ComparisonGeometry::actualSizeZoom(tile.bounds, imageSize(tile.photoIndex), devicePixelRatioF()));
+    zoomAt(anchor, ComparisonGeometry::actualSizeZoom(tile.bounds, tile.imageSize, devicePixelRatioF()));
 }
 
 void ComparisonView::setOverlaysVisible(bool visible)
@@ -149,8 +158,9 @@ void ComparisonView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     painter.fillRect(rect(), palette().color(QPalette::Window));
     const QList<Tile> visibleTiles = tiles();
+    const std::optional<qsizetype> suggestedPhoto = BestPhotoPicker::bestPhoto(m_photos, m_selection.photoIndexes());
     for (const Tile& tile : visibleTiles)
-        paintTile(painter, tile, visibleTiles.size());
+        paintTile(painter, tile, visibleTiles.size(), suggestedPhoto);
     paintNoChallenger(painter);
     paintTransition(painter);
 }
@@ -185,8 +195,7 @@ void ComparisonView::mouseMoveEvent(QMouseEvent* event)
     if (!m_dragTile || m_zoom.isFitted())
         return;
     const QPoint position = event->position().toPoint();
-    m_zoom = ComparisonGeometry::panned(m_zoom, m_dragTile->bounds, imageSize(m_dragTile->photoIndex),
-                                        position - m_lastDragPosition);
+    m_zoom = ComparisonGeometry::panned(m_zoom, m_dragTile->bounds, m_dragTile->imageSize, position - m_lastDragPosition);
     m_lastDragPosition = position;
     update();
 }
@@ -224,7 +233,7 @@ QList<ComparisonView::Tile> ComparisonView::gridTiles() const
     const QList<QRect> bounds = ComparisonGeometry::tileRects(photoIndexes.size(), tileArea(),
                                                               aspectRatio(photoIndexes.first()), tileSpacing);
     for (qsizetype position = 0; position < bounds.size(); ++position)
-        result.append(Tile{position, photoIndexes[position], bounds[position]});
+        result.append(createTile(position, bounds[position]));
     return result;
 }
 
@@ -233,12 +242,9 @@ QList<ComparisonView::Tile> ComparisonView::duelTiles() const
     const QList<QRect> bounds = duelBounds();
     if (bounds.size() < duelTileCount)
         return {};
-    const QList<qsizetype>& photoIndexes = m_selection.photoIndexes();
-    const qsizetype champion = m_selection.championPosition();
-    const qsizetype current = m_selection.currentPosition();
-    QList<Tile> result{Tile{champion, photoIndexes[champion], bounds[0]}};
+    QList<Tile> result{createTile(m_selection.championPosition(), bounds[0])};
     if (m_selection.hasChallenger())
-        result.append(Tile{current, photoIndexes[current], bounds[1]});
+        result.append(createTile(m_selection.currentPosition(), bounds[1]));
     return result;
 }
 
@@ -267,13 +273,20 @@ ComparisonView::Tile ComparisonView::currentTile() const
 {
     switch (viewMode()) {
     case ViewMode::Single:
-        return Tile{m_selection.currentPosition(), *m_selection.currentPhotoIndex(), rect()};
+        return createTile(m_selection.currentPosition(), rect());
     case ViewMode::Duel:
         return duelTiles().value(m_selection.hasChallenger() ? 1 : 0);
     case ViewMode::Grid:
         break;
     }
     return gridTiles().value(m_selection.currentPosition());
+}
+
+ComparisonView::Tile ComparisonView::createTile(qsizetype position, const QRect& bounds) const
+{
+    const qsizetype photoIndex = m_selection.photoIndexes()[position];
+    const QSizeF size = imageSize(photoIndex);
+    return Tile{position, photoIndex, bounds, size, ComparisonGeometry::displayRect(bounds, size, m_zoom)};
 }
 
 QSizeF ComparisonView::imageSize(qsizetype photoIndex) const
@@ -306,8 +319,7 @@ void ComparisonView::requestVisibleImages()
     for (const Tile& tile : visibleTiles)
         m_images.request(tile.photoIndex, ImageLevel::Thumbnail, RequestPriority::Visible);
     for (const Tile& tile : visibleTiles) {
-        const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
-        const ImageLevel level = neededLevel(display, visibleTiles.size());
+        const ImageLevel level = neededLevel(tile.displayRect, visibleTiles.size());
         m_images.request(tile.photoIndex, level, RequestPriority::Visible);
         for (const qsizetype position : prefetchPositions(tile))
             m_images.request(m_selection.photoIndexes()[position], level, RequestPriority::Prefetch);
@@ -365,7 +377,7 @@ void ComparisonView::zoomAt(const QPoint& point, double zoom)
     if (m_selection.photoIndexes().isEmpty())
         return;
     const Tile tile = tileAt(point).value_or(currentTile());
-    m_zoom = ComparisonGeometry::zoomedAt(m_zoom, tile.bounds, imageSize(tile.photoIndex), point, zoom);
+    m_zoom = ComparisonGeometry::zoomedAt(m_zoom, tile.bounds, tile.imageSize, point, zoom);
     requestVisibleImages();
     updateCursor();
     update();
@@ -410,36 +422,36 @@ void ComparisonView::startTransition()
     m_transitionAnimation.start();
 }
 
-void ComparisonView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount)
+void ComparisonView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount,
+                               std::optional<qsizetype> suggestedPhoto)
 {
     paintImage(painter, tile, tileCount);
-    TileOverlayPainter(painter, palette()).paint(visibleImageRect(tile), overlay(tile));
+    TileOverlayPainter(painter, palette()).paint(visibleImageRect(tile), overlay(tile, suggestedPhoto));
 }
 
 QRect ComparisonView::visibleImageRect(const Tile& tile) const
 {
-    const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
-    return (display & QRectF(tile.bounds)).toRect();
+    return (tile.displayRect & QRectF(tile.bounds)).toRect();
 }
 
-TileOverlay ComparisonView::overlay(const Tile& tile) const
+TileOverlay ComparisonView::overlay(const Tile& tile, std::optional<qsizetype> suggestedPhoto) const
 {
-    const QList<qsizetype>& photoIndexes = m_selection.photoIndexes();
     const PhotoRecord& photo = m_photos[tile.photoIndex];
-    const PhotoRecord& first = m_photos[photoIndexes.first()];
+    const PhotoRecord& first = m_photos[m_selection.photoIndexes().first()];
     const Decision decision = m_session.decision(tile.photoIndex);
     TileOverlay overlay;
     overlay.isSelected = tile.position == m_selection.currentPosition() && viewMode() != ViewMode::Single;
     overlay.isFaded = decision == Decision::Reject && viewMode() == ViewMode::Grid;
     overlay.showsLabels = m_showsOverlays;
     overlay.photoNumber = static_cast<int>(tile.position) + 1;
-    overlay.isSuggested = BestPhotoPicker::bestPhoto(m_photos, photoIndexes) == tile.photoIndex;
+    overlay.isSuggested = suggestedPhoto == tile.photoIndex;
     overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_selection.championPosition();
     overlay.decision = decision;
     overlay.decisionScale = decisionScale(tile.photoIndex);
     overlay.fileName = photo.fileName();
     overlay.offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
-    overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(m_photos, photoIndexes, tile.photoIndex);
+    if (suggestedPhoto)
+        overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(photo, m_photos[*suggestedPhoto]);
     overlay.zoomPercent = zoomPercent(tile);
     return overlay;
 }
@@ -455,9 +467,7 @@ std::optional<int> ComparisonView::zoomPercent(const Tile& tile) const
 {
     if (m_zoom.isFitted())
         return std::nullopt;
-    const QSizeF size = imageSize(tile.photoIndex);
-    const QRectF display = ComparisonGeometry::displayRect(tile.bounds, size, m_zoom);
-    return qRound(display.width() * devicePixelRatioF() / size.width() * 100);
+    return qRound(tile.displayRect.width() * devicePixelRatioF() / tile.imageSize.width() * 100);
 }
 
 void ComparisonView::paintTransition(QPainter& painter) const
@@ -483,7 +493,7 @@ void ComparisonView::paintNoChallenger(QPainter& painter) const
 
 void ComparisonView::paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount)
 {
-    const QRectF display = ComparisonGeometry::displayRect(tile.bounds, imageSize(tile.photoIndex), m_zoom);
+    const QRectF& display = tile.displayRect;
     const QImage source = m_images.bestAvailableImage(tile.photoIndex, neededLevel(display, tileCount));
     if (source.isNull())
         return;

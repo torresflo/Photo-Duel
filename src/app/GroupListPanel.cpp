@@ -8,12 +8,12 @@
 #include <QListView>
 #include <QVBoxLayout>
 
-GroupListPanel::GroupListPanel(ThumbnailCache& thumbnails, const CullingSession& session,
-                               const QList<QAction*>& filterActions, QWidget* parent)
+GroupListPanel::GroupListPanel(const QList<PhotoRecord>& photos, ThumbnailCache& thumbnails,
+                               const CullingSession& session, const QList<QAction*>& filterActions, QWidget* parent)
     : QWidget(parent)
     , m_session(session)
 {
-    m_groups = new GroupListModel(thumbnails, session, this);
+    m_groups = new GroupListModel(photos, thumbnails, session, this);
     m_filter = new GroupFilterModel(*m_groups, session, this);
     m_filterControl = createFilterControl(filterActions);
     m_list = createList();
@@ -25,11 +25,6 @@ GroupListPanel::GroupListPanel(ThumbnailCache& thumbnails, const CullingSession&
     layout->addWidget(m_list);
 
     connect(m_list->selectionModel(), &QItemSelectionModel::currentChanged, this, &GroupListPanel::showCurrentGroup);
-}
-
-void GroupListPanel::setPhotos(const QList<PhotoRecord>* photos)
-{
-    m_groups->setPhotos(photos);
 }
 
 void GroupListPanel::appendGroups(const QList<PhotoGroup>& groups)

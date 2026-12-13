@@ -18,10 +18,9 @@ class GroupListPanel : public QWidget
     Q_OBJECT
 
 public:
-    GroupListPanel(ThumbnailCache& thumbnails, const CullingSession& session, const QList<QAction*>& filterActions,
-                   QWidget* parent = nullptr);
+    GroupListPanel(const QList<PhotoRecord>& photos, ThumbnailCache& thumbnails, const CullingSession& session,
+                   const QList<QAction*>& filterActions, QWidget* parent = nullptr);
 
-    void setPhotos(const QList<PhotoRecord>* photos);
     void appendGroups(const QList<PhotoGroup>& groups);
     void clearGroups();
     const QList<PhotoGroup>& groups() const;

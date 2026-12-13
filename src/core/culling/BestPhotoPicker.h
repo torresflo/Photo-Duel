@@ -10,6 +10,5 @@ class BestPhotoPicker
 {
 public:
     static std::optional<qsizetype> bestPhoto(const QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes);
-    static std::optional<double> relativeSharpness(const QList<PhotoRecord>& photos,
-                                                   const QList<qsizetype>& photoIndexes, qsizetype photoIndex);
+    static std::optional<double> relativeSharpness(const PhotoRecord& photo, const PhotoRecord& best);
 };
