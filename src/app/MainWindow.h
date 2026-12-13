@@ -1,6 +1,5 @@
 #pragma once
 
-#include "culling/Decision.h"
 #include "analysis/FolderAnalyzer.h"
 #include "ComparisonView.h"
 #include "grouping/GroupingParameters.h"
@@ -11,6 +10,7 @@
 
 class AnalysisRunner;
 class CullingSession;
+class DecisionController;
 class EmptyStateView;
 class GroupListPanel;
 class HeaderBar;
@@ -47,6 +47,7 @@ private:
     CullingSession* m_session = nullptr;
     AnalysisRunner* m_analysisRunner = nullptr;
     QUndoStack* m_undoStack = nullptr;
+    DecisionController* m_decisionController = nullptr;
     QAction* m_openAction = nullptr;
     QAction* m_reopenAction = nullptr;
     QAction* m_applyAction = nullptr;
@@ -134,15 +135,6 @@ private:
     void showGroup(int row);
     void prefetchNeighborGroups(int row);
     void showViewMode(ComparisonView::ViewMode mode);
-
-    void decideCurrentPhoto(Decision decision);
-    void cycleCurrentDecision();
-    void keepOnlyPhoto(qsizetype position);
-    void keepSuggestedPhoto();
-    void decideUndecidedPhotos(Decision decision);
-    void rightWins();
-    void applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text);
-    void revealCommand(int commandIndex);
 
     void moveRejectedPhotosToTrash();
     QString fileName(qsizetype photoIndex) const;

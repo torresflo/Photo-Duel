@@ -5,6 +5,8 @@ qt_add_executable(PhotoDuel WIN32
     ComparisonView.h
     CountText.cpp
     CountText.h
+    DecisionController.cpp
+    DecisionController.h
     GroupListPanel.cpp
     GroupListPanel.h
     main.cpp

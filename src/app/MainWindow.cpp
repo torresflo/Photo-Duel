@@ -3,11 +3,10 @@
 #include "ApplyDecisionsFlow.h"
 #include "ComparisonView.h"
 #include "CountText.h"
+#include "DecisionController.h"
 #include "GroupListPanel.h"
 #include "analysis/AnalysisRunner.h"
-#include "culling/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
-#include "culling/DecisionCommand.h"
 #include "culling/DecisionStore.h"
 #include "dialogs/GroupingDialog.h"
 #include "grouping/GroupingSettings.h"
@@ -139,6 +138,8 @@ void MainWindow::createViews()
 {
     m_welcome = new EmptyStateView;
     m_workspace = createWorkspace();
+    m_decisionController = new DecisionController(*m_session, *m_undoStack, m_analysis.photos, *m_comparisonView,
+                                                  *m_groupListPanel, *m_toast, this);
     m_pages = new QStackedWidget;
     m_pages->addWidget(m_welcome);
     m_pages->addWidget(m_workspace);
@@ -283,19 +284,12 @@ void MainWindow::createFileMenu()
 void MainWindow::createEditMenu()
 {
     QMenu* editMenu = menuBar()->addMenu(tr("&Edit"));
-    // The stack's own connection runs first, so the command index already points past the change.
     QAction* undoAction = m_undoStack->createUndoAction(this, tr("&Undo"));
     undoAction->setShortcuts(QKeySequence::Undo);
-    connect(undoAction, &QAction::triggered, this, [this] {
-        revealCommand(m_undoStack->index());
-        m_toast->showMessage(tr("Undone: %1").arg(m_undoStack->text(m_undoStack->index())));
-    });
+    connect(undoAction, &QAction::triggered, this, [this] { m_decisionController->showUndoneCommand(); });
     QAction* redoAction = m_undoStack->createRedoAction(this, tr("&Redo"));
     redoAction->setShortcuts(QKeySequence::Redo);
-    connect(redoAction, &QAction::triggered, this, [this] {
-        revealCommand(m_undoStack->index() - 1);
-        m_toast->showMessage(tr("Redone: %1").arg(m_undoStack->text(m_undoStack->index() - 1)));
-    });
+    connect(redoAction, &QAction::triggered, this, [this] { m_decisionController->showRedoneCommand(); });
     editMenu->addAction(undoAction);
     editMenu->addAction(redoAction);
 }
@@ -303,26 +297,29 @@ void MainWindow::createEditMenu()
 void MainWindow::createDecideMenu()
 {
     QMenu* decideMenu = menuBar()->addMenu(tr("&Decide"));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep"), {Qt::Key_K}, [this] { decideCurrentPhoto(Decision::Keep); }));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Reject"), {Qt::Key_X}, [this] { decideCurrentPhoto(Decision::Reject); }));
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep"), {Qt::Key_K},
+                                            [this] { m_decisionController->decideCurrentPhoto(Decision::Keep); }));
+    m_groupActions.append(addShortcutAction(decideMenu, tr("Reject"), {Qt::Key_X},
+                                            [this] { m_decisionController->decideCurrentPhoto(Decision::Reject); }));
     m_groupActions.append(addShortcutAction(decideMenu, tr("Cycle Undecided / Keep / Reject"), {Qt::Key_Space},
-                                            [this] { cycleCurrentDecision(); }));
+                                            [this] { m_decisionController->cycleCurrentDecision(); }));
     m_duelActions.append(addShortcutAction(decideMenu, tr("Right Wins: Reject Left, Lock Right"), {Qt::Key_W},
-                                           [this] { rightWins(); }));
+                                           [this] { m_decisionController->rightWins(); }));
     decideMenu->addSeparator();
     QMenu* keepOnlyMenu = decideMenu->addMenu(tr("Keep Only Photo N, Reject Others, Next Group"));
     m_groupActions.append(keepOnlyMenu->menuAction());
     for (int position = 0; position < numberedPhotoCount; ++position) {
         const auto key = static_cast<Qt::Key>(Qt::Key_1 + position);
         m_keepOnlyActions.append(addShortcutAction(keepOnlyMenu, tr("Photo %1").arg(position + 1), {key, Qt::KeypadModifier | key},
-                                                   [this, position] { keepOnlyPhoto(position); }));
+                                                   [this, position] { m_decisionController->keepOnlyPhoto(position); }));
     }
     m_groupActions.append(addShortcutAction(decideMenu, tr("Keep Suggested ★, Reject Others, Next Group"),
-                                            {Qt::Key_Return, Qt::Key_Enter}, [this] { keepSuggestedPhoto(); }));
+                                            {Qt::Key_Return, Qt::Key_Enter},
+                                            [this] { m_decisionController->keepSuggestedPhoto(); }));
     m_groupActions.append(addShortcutAction(decideMenu, tr("Keep Undecided, Next Group"), {Qt::SHIFT | Qt::Key_K},
-                                            [this] { decideUndecidedPhotos(Decision::Keep); }));
+                                            [this] { m_decisionController->decideUndecidedPhotos(Decision::Keep); }));
     m_groupActions.append(addShortcutAction(decideMenu, tr("Reject Undecided, Next Group"), {Qt::SHIFT | Qt::Key_X},
-                                            [this] { decideUndecidedPhotos(Decision::Reject); }));
+                                            [this] { m_decisionController->decideUndecidedPhotos(Decision::Reject); }));
 }
 
 void MainWindow::createNavigateMenu()
@@ -332,12 +329,15 @@ void MainWindow::createNavigateMenu()
                                           [this] { m_groupListPanel->moveSelection(1); });
     m_previousGroupAction = addShortcutAction(navigateMenu, tr("Previous Group"), {Qt::Key_Up, Qt::Key_PageUp},
                                               [this] { m_groupListPanel->moveSelection(-1); });
-    m_groupListActions.append(addShortcutAction(navigateMenu, tr("Next Group To Do"), {Qt::Key_N}, [this] { m_groupListPanel->selectNextGroupToDo(); }));
-    m_groupListActions.append(addShortcutAction(navigateMenu, tr("First Group"), {Qt::Key_Home}, [this] { m_groupListPanel->selectGroup(0); }));
+    m_groupListActions.append(addShortcutAction(navigateMenu, tr("Next Group To Do"), {Qt::Key_N},
+                                                [this] { m_groupListPanel->selectNextGroupToDo(); }));
+    m_groupListActions.append(addShortcutAction(navigateMenu, tr("First Group"), {Qt::Key_Home},
+                                                [this] { m_groupListPanel->selectGroup(0); }));
     m_groupListActions.append(addShortcutAction(navigateMenu, tr("Last Group"), {Qt::Key_End},
                                                 [this] { m_groupListPanel->selectGroup(m_groupListPanel->rowCount() - 1); }));
     navigateMenu->addSeparator();
-    m_groupActions.append(addShortcutAction(navigateMenu, tr("Next Photo"), {Qt::Key_Right}, [this] { m_comparisonView->selectNextPhoto(); }));
+    m_groupActions.append(addShortcutAction(navigateMenu, tr("Next Photo"), {Qt::Key_Right},
+                                            [this] { m_comparisonView->selectNextPhoto(); }));
     m_groupActions.append(addShortcutAction(navigateMenu, tr("Previous Photo"), {Qt::Key_Left},
                                             [this] { m_comparisonView->selectPreviousPhoto(); }));
 }
@@ -349,7 +349,8 @@ void MainWindow::createViewMenu()
     viewMenu->addSeparator();
     m_duelActions.append(addShortcutAction(viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab},
                                            [this] { m_comparisonView->lockCurrentPhoto(); }));
-    m_groupActions.append(addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z}, [this] { m_comparisonView->toggleActualSize(); }));
+    m_groupActions.append(addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z},
+                                            [this] { m_comparisonView->toggleActualSize(); }));
     addShortcutAction(viewMenu, tr("Fit / Exit Full Screen"), {Qt::Key_Escape}, [this] { fitOrExitFullScreen(); });
     viewMenu->addSeparator();
     createFilterActions(viewMenu);
@@ -678,103 +679,6 @@ void MainWindow::showViewMode(ComparisonView::ViewMode mode)
     updateActionAvailability();
 }
 
-void MainWindow::decideCurrentPhoto(Decision decision)
-{
-    const std::optional<qsizetype> photoIndex = m_comparisonView->currentPhotoIndex();
-    if (!photoIndex)
-        return;
-    applyDecisions({{*photoIndex, decision}}, decision == Decision::Keep ? tr("Keep") : tr("Reject"));
-    // In a duel, a rejected challenger is already replaced; a kept one stays until moved past.
-    if (m_comparisonView->championPhotoIndex() && m_comparisonView->currentPhotoIndex() == photoIndex)
-        m_comparisonView->selectNextPhoto();
-}
-
-void MainWindow::cycleCurrentDecision()
-{
-    const std::optional<qsizetype> photoIndex = m_comparisonView->currentPhotoIndex();
-    if (!photoIndex)
-        return;
-    const Decision current = m_session->decision(*photoIndex);
-    const Decision next = current == Decision::Undecided ? Decision::Keep
-                          : current == Decision::Keep    ? Decision::Reject
-                                                         : Decision::Undecided;
-    applyDecisions({{*photoIndex, next}}, tr("Change Decision"));
-}
-
-void MainWindow::keepOnlyPhoto(qsizetype position)
-{
-    const QList<qsizetype>& photoIndexes = m_comparisonView->photoIndexes();
-    if (position >= photoIndexes.size())
-        return;
-    QHash<qsizetype, Decision> decisions;
-    for (qsizetype other = 0; other < photoIndexes.size(); ++other)
-        decisions.insert(photoIndexes[other], other == position ? Decision::Keep : Decision::Reject);
-    applyDecisions(decisions, tr("Keep Only Photo %1").arg(position + 1));
-    m_toast->showMessage(tr("Group %1: photo %2 kept, %3 rejected")
-                             .arg(m_groupListPanel->currentGroupNumber())
-                             .arg(position + 1)
-                             .arg(CountText::format(photoIndexes.size() - 1, tr("other"), tr("others"))));
-    m_groupListPanel->advanceToNextGroup();
-}
-
-void MainWindow::keepSuggestedPhoto()
-{
-    const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(m_analysis.photos, m_comparisonView->photoIndexes());
-    if (!best) {
-        m_toast->showMessage(tr("No suggestion yet: sharpness is still being scored"));
-        return;
-    }
-    keepOnlyPhoto(m_comparisonView->photoIndexes().indexOf(*best));
-}
-
-void MainWindow::decideUndecidedPhotos(Decision decision)
-{
-    if (m_comparisonView->photoIndexes().isEmpty())
-        return;
-    QHash<qsizetype, Decision> decisions;
-    for (const qsizetype photoIndex : m_comparisonView->photoIndexes()) {
-        if (m_session->decision(photoIndex) == Decision::Undecided)
-            decisions.insert(photoIndex, decision);
-    }
-    applyDecisions(decisions, decision == Decision::Keep ? tr("Keep Undecided") : tr("Reject Undecided"));
-    const QString photos = CountText::format(decisions.size(), tr("undecided photo"), tr("undecided photos"));
-    m_toast->showMessage(tr("Group %1: %2 %3")
-                             .arg(m_groupListPanel->currentGroupNumber())
-                             .arg(photos, decision == Decision::Keep ? tr("kept") : tr("rejected")));
-    m_groupListPanel->advanceToNextGroup();
-}
-
-void MainWindow::rightWins()
-{
-    const std::optional<qsizetype> champion = m_comparisonView->championPhotoIndex();
-    if (!champion) {
-        m_toast->showMessage(tr("Press D to compare two photos"));
-        return;
-    }
-    if (m_comparisonView->currentPhotoIndex() == champion)
-        return;
-    applyDecisions({{*champion, Decision::Reject}}, tr("Right Wins"));
-    m_comparisonView->lockCurrentPhoto();
-}
-
-void MainWindow::applyDecisions(const QHash<qsizetype, Decision>& decisions, const QString& text)
-{
-    auto command = std::make_unique<DecisionCommand>(*m_session, decisions, text);
-    if (command->changesAnything())
-        m_undoStack->push(command.release());
-}
-
-void MainWindow::revealCommand(int commandIndex)
-{
-    const auto* command = dynamic_cast<const DecisionCommand*>(m_undoStack->command(commandIndex));
-    if (!command)
-        return;
-    // The changed group may be filtered out (or newly matching): it is pinned so it can be shown.
-    const qsizetype photoIndex = command->photoIndexes().first();
-    m_groupListPanel->pinGroupOfPhoto(photoIndex);
-    revealPhoto(photoIndex);
-}
-
 void MainWindow::moveRejectedPhotosToTrash()
 {
     if (m_analysisRunner->isRunning()) {
@@ -787,10 +691,7 @@ void MainWindow::moveRejectedPhotosToTrash()
         return;
 
     m_undoStack->clear();
-    QHash<qsizetype, Decision> forgotten;
-    for (const qsizetype photoIndex : report->movedPhotoIndexes)
-        forgotten.insert(photoIndex, Decision::Undecided);
-    m_session->setDecisions(forgotten);
+    m_decisionController->forgetDecisions(report->movedPhotoIndexes);
     if (!report->movedPhotoIndexes.isEmpty())
         openFolder(m_analysis.folderPath);
 }
