@@ -82,7 +82,7 @@ private:
 
     void showGroup(int row);
     void prefetchNeighborGroups(int row);
-    void showViewMode(ComparisonView::ViewMode mode);
+    void showViewMode(ViewMode mode);
 
     void moveRejectedPhotosToTrash();
 

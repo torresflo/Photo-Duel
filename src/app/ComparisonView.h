@@ -1,7 +1,7 @@
 #pragma once
 
-#include "culling/ChallengerCycle.h"
 #include "culling/ComparisonGeometry.h"
+#include "culling/ComparisonSelection.h"
 #include "culling/Decision.h"
 #include "grouping/PhotoGrouper.h"
 #include "loading/PhotoImageCache.h"
@@ -11,6 +11,7 @@
 #include <QVariantAnimation>
 #include <QWidget>
 
+#include <functional>
 #include <optional>
 
 class CullingSession;
@@ -21,16 +22,10 @@ class ComparisonView : public QWidget
     Q_OBJECT
 
 public:
-    enum class ViewMode
-    {
-        Duel,
-        Single,
-        Grid,
-    };
+    ComparisonView(const QList<PhotoRecord>& photos, PhotoImageCache& images, const CullingSession& session,
+                   QWidget* parent = nullptr);
 
-    ComparisonView(PhotoImageCache& images, const CullingSession& session, QWidget* parent = nullptr);
-
-    void setPhotos(const QList<PhotoRecord>* photos);
+    void clear();
     void setGroup(const PhotoGroup& group);
     ImageLevel levelForGroupSize(qsizetype photoCount) const;
 
@@ -51,7 +46,7 @@ public:
 
 signals:
     void currentPhotoChanged(qsizetype photoIndex, qsizetype position, qsizetype count);
-    void viewModeChanged(ComparisonView::ViewMode mode);
+    void viewModeChanged(ViewMode mode);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -82,7 +77,6 @@ private:
     static constexpr double wheelZoomStep = 1.25;
     static constexpr double defaultAspectRatio = 4.0 / 3.0;
     static constexpr qsizetype duelTileCount = 2;
-    static constexpr qsizetype minimumDuelPhotoCount = 3;
     static constexpr int rejectedFadeAlpha = 160;
     static constexpr int selectionWidth = 3;
     static constexpr int selectionGap = 2;
@@ -92,13 +86,10 @@ private:
     static constexpr int transitionMilliseconds = 80;
     static constexpr double decisionPopScale = 0.4;
 
+    const QList<PhotoRecord>& m_photos;
     PhotoImageCache& m_images;
     const CullingSession& m_session;
-    const QList<PhotoRecord>* m_photos = nullptr;
-    QList<qsizetype> m_photoIndexes;
-    qsizetype m_currentPosition = 0;
-    qsizetype m_championPosition = 0;
-    ViewMode m_mode = ViewMode::Grid;
+    ComparisonSelection m_selection;
     ZoomState m_zoom;
     std::optional<Tile> m_dragTile;
     QPoint m_lastDragPosition;
@@ -113,7 +104,6 @@ private:
     QList<Tile> gridTiles() const;
     QList<Tile> duelTiles() const;
     QList<QRect> duelBounds() const;
-    bool hasChallenger() const;
     QRect tileArea() const;
     std::optional<Tile> tileAt(const QPoint& point) const;
     Tile currentTile() const;
@@ -122,13 +112,9 @@ private:
     ImageLevel neededLevel(const QRectF& display, qsizetype tileCount) const;
     void requestVisibleImages();
     QList<qsizetype> prefetchPositions(const Tile& tile) const;
-    qsizetype wrappedPosition(qsizetype position) const;
-    void setCurrentPosition(qsizetype position);
-    void setMode(ViewMode mode);
-    qsizetype suggestedPosition() const;
-    ChallengerCycle challengerCycle() const;
-    void showChallenger(std::optional<qsizetype> position);
-    void keepChallengerValid();
+    void showGroup();
+    void changeSelection(const std::function<void()>& change);
+    void emitCurrentPhotoChanged();
     void zoomAt(const QPoint& point, double zoom);
     void updateCursor();
     void onImageReady(qsizetype photoIndex);

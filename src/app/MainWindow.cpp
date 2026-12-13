@@ -48,7 +48,8 @@ MainWindow::MainWindow(QWidget* parent)
     m_session = new CullingSession(this);
     m_analysisRunner = new AnalysisRunner(this);
     m_undoStack = new QUndoStack(this);
-    m_ui = std::make_unique<MainWindowUi>(*this, *m_undoStack, *m_images, *m_coverThumbnails, *m_session);
+    m_ui = std::make_unique<MainWindowUi>(*this, *m_undoStack, m_analysis.photos, *m_images, *m_coverThumbnails,
+                                          *m_session);
     m_decisionController = new DecisionController(*m_session, *m_undoStack, m_analysis.photos, *m_ui->comparisonView,
                                                   *m_ui->groupListPanel, *m_ui->toast, this);
 
@@ -114,10 +115,10 @@ void MainWindow::connectViewActions()
 {
     ComparisonView* view = m_ui->comparisonView;
     GroupListPanel* groups = m_ui->groupListPanel;
-    // The view mode actions follow the order of ComparisonView::ViewMode.
+    // The view mode actions follow the order of ViewMode.
     for (int mode = 0; mode < m_ui->viewModeActions.size(); ++mode)
         connect(m_ui->viewModeActions[mode], &QAction::triggered, view,
-                [view, mode] { view->setViewMode(static_cast<ComparisonView::ViewMode>(mode)); });
+                [view, mode] { view->setViewMode(static_cast<ViewMode>(mode)); });
     connect(m_ui->lockPhotoAction, &QAction::triggered, view, &ComparisonView::lockCurrentPhoto);
     connect(m_ui->actualSizeAction, &QAction::triggered, view, &ComparisonView::toggleActualSize);
     connect(m_ui->fitOrExitFullScreenAction, &QAction::triggered, this, &MainWindow::fitOrExitFullScreen);
@@ -379,7 +380,7 @@ void MainWindow::showPhotos(const QList<PhotoRecord>& photos)
     m_coverThumbnails->setPhotos(m_analysis.photos);
     m_images->setPhotos(m_analysis.photos);
     m_ui->groupListPanel->setPhotos(&m_analysis.photos);
-    m_ui->comparisonView->setPhotos(&m_analysis.photos);
+    m_ui->comparisonView->clear();
     m_ui->header->setStatus(tr("%1 photos · comparing…").arg(photos.size()));
     m_ui->header->showAnalysisProgress(0, photos.size());
     m_ui->photoLabel->clear();
@@ -451,7 +452,7 @@ void MainWindow::prefetchNeighborGroups(int row)
     }
 }
 
-void MainWindow::showViewMode(ComparisonView::ViewMode mode)
+void MainWindow::showViewMode(ViewMode mode)
 {
     m_ui->viewModeActions[static_cast<int>(mode)]->setChecked(true);
     updateActionAvailability();

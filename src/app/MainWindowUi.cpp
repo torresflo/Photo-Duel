@@ -19,12 +19,12 @@
 #include <QUndoStack>
 #include <QVBoxLayout>
 
-MainWindowUi::MainWindowUi(QMainWindow& window, QUndoStack& undoStack, PhotoImageCache& images,
-                           ThumbnailCache& thumbnails, const CullingSession& session)
+MainWindowUi::MainWindowUi(QMainWindow& window, QUndoStack& undoStack, const QList<PhotoRecord>& photos,
+                           PhotoImageCache& images, ThumbnailCache& thumbnails, const CullingSession& session)
     : m_window(window)
 {
     createMenus(undoStack);
-    createCentralWidget(images, thumbnails, session);
+    createCentralWidget(photos, images, thumbnails, session);
     createStatusBar();
 }
 
@@ -127,7 +127,7 @@ void MainWindowUi::createViewMenu()
 
 void MainWindowUi::createViewModeActions(QMenu& viewMenu)
 {
-    // In the order of ComparisonView::ViewMode.
+    // In the order of ViewMode.
     QAction* duelAction = addShortcutAction(viewMenu, tr("Duel"), {Qt::Key_D});
     QAction* singleAction = addShortcutAction(viewMenu, tr("Single Photo"), {Qt::Key_F});
     QAction* gridAction = addShortcutAction(viewMenu, tr("Grid"), {Qt::Key_G});
@@ -207,10 +207,11 @@ void MainWindowUi::makeExclusive(const QList<QAction*>& actions)
     }
 }
 
-void MainWindowUi::createCentralWidget(PhotoImageCache& images, ThumbnailCache& thumbnails, const CullingSession& session)
+void MainWindowUi::createCentralWidget(const QList<PhotoRecord>& photos, PhotoImageCache& images,
+                                       ThumbnailCache& thumbnails, const CullingSession& session)
 {
     welcome = new EmptyStateView;
-    workspace = createWorkspace(images, thumbnails, session);
+    workspace = createWorkspace(photos, images, thumbnails, session);
     pages = new QStackedWidget;
     pages->addWidget(welcome);
     pages->addWidget(workspace);
@@ -218,7 +219,8 @@ void MainWindowUi::createCentralWidget(PhotoImageCache& images, ThumbnailCache& 
     comparisonView->setFocus();
 }
 
-QWidget* MainWindowUi::createWorkspace(PhotoImageCache& images, ThumbnailCache& thumbnails, const CullingSession& session)
+QWidget* MainWindowUi::createWorkspace(const QList<PhotoRecord>& photos, PhotoImageCache& images,
+                                       ThumbnailCache& thumbnails, const CullingSession& session)
 {
     SegmentedControl* viewModeControl = createViewModeControl();
     header = new HeaderBar(*applyAction, *viewModeControl);
@@ -226,7 +228,7 @@ QWidget* MainWindowUi::createWorkspace(PhotoImageCache& images, ThumbnailCache& 
     groupListPanel = new GroupListPanel(thumbnails, session, {showToDoAction, showDoneAction, showAllAction});
     splitter = new QSplitter;
     splitter->addWidget(groupListPanel);
-    splitter->addWidget(createViewArea(images, session));
+    splitter->addWidget(createViewArea(photos, images, session));
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({300, 1100});
 
@@ -239,9 +241,10 @@ QWidget* MainWindowUi::createWorkspace(PhotoImageCache& images, ThumbnailCache& 
     return container;
 }
 
-QWidget* MainWindowUi::createViewArea(PhotoImageCache& images, const CullingSession& session)
+QWidget* MainWindowUi::createViewArea(const QList<PhotoRecord>& photos, PhotoImageCache& images,
+                                      const CullingSession& session)
 {
-    comparisonView = new ComparisonView(images, session);
+    comparisonView = new ComparisonView(photos, images, session);
     emptyState = new EmptyStateView;
     viewStack = new QStackedWidget;
     viewStack->addWidget(comparisonView);
@@ -261,7 +264,7 @@ QWidget* MainWindowUi::createViewArea(PhotoImageCache& images, const CullingSess
 
 SegmentedControl* MainWindowUi::createViewModeControl()
 {
-    // Segments follow the order of ComparisonView::ViewMode.
+    // Segments follow the order of ViewMode.
     auto* control = new SegmentedControl;
     const QStringList texts{tr("Duel"), tr("Single"), tr("Grid")};
     for (int index = 0; index < viewModeActions.size(); ++index) {

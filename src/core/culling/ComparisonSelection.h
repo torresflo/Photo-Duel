@@ -1,0 +1,55 @@
+#pragma once
+
+#include "analysis/PhotoRecord.h"
+#include "culling/ChallengerCycle.h"
+#include "culling/ViewMode.h"
+
+#include <QList>
+
+#include <optional>
+
+class CullingSession;
+
+class ComparisonSelection
+{
+public:
+    ComparisonSelection(const QList<PhotoRecord>& photos, const CullingSession& session);
+
+    void setGroup(const QList<qsizetype>& photoIndexes);
+    const QList<qsizetype>& photoIndexes() const;
+
+    qsizetype currentPosition() const;
+    qsizetype championPosition() const;
+    std::optional<qsizetype> currentPhotoIndex() const;
+    std::optional<qsizetype> championPhotoIndex() const;
+    bool hasChallenger() const;
+    qsizetype nextPosition() const;
+    qsizetype previousPosition() const;
+
+    ViewMode viewMode() const;
+    ViewMode viewModeFor(qsizetype photoCount) const;
+    bool canDuel() const;
+
+    void selectPhoto(qsizetype photoIndex);
+    void selectNext();
+    void selectPrevious();
+    void setViewMode(ViewMode mode);
+    void lockCurrentPhoto();
+    void keepChallengerValid();
+
+private:
+    static constexpr qsizetype minimumDuelPhotoCount = 3;
+
+    const QList<PhotoRecord>& m_photos;
+    const CullingSession& m_session;
+    QList<qsizetype> m_photoIndexes;
+    qsizetype m_currentPosition = 0;
+    qsizetype m_championPosition = 0;
+    ViewMode m_chosenMode = ViewMode::Grid;
+
+    void select(qsizetype position);
+    void showChallenger(std::optional<qsizetype> position);
+    qsizetype suggestedPosition() const;
+    ChallengerCycle challengerCycle() const;
+    qsizetype wrappedPosition(qsizetype position) const;
+};

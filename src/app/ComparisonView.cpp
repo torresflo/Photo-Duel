@@ -11,10 +11,13 @@
 
 #include <cmath>
 
-ComparisonView::ComparisonView(PhotoImageCache& images, const CullingSession& session, QWidget* parent)
+ComparisonView::ComparisonView(const QList<PhotoRecord>& photos, PhotoImageCache& images, const CullingSession& session,
+                               QWidget* parent)
     : QWidget(parent)
+    , m_photos(photos)
     , m_images(images)
     , m_session(session)
+    , m_selection(photos, session)
 {
     setAttribute(Qt::WA_OpaquePaintEvent);
     setFocusPolicy(Qt::StrongFocus);
@@ -35,35 +38,23 @@ ComparisonView::ComparisonView(PhotoImageCache& images, const CullingSession& se
     connect(&m_transitionAnimation, &QVariantAnimation::finished, this, [this] { m_previousFrame = QPixmap(); });
 }
 
-void ComparisonView::setPhotos(const QList<PhotoRecord>* photos)
+void ComparisonView::clear()
 {
-    m_photos = photos;
-    m_photoIndexes.clear();
-    setGroup(PhotoGroup{});
+    // No transition: the previous group no longer matches the new photos.
+    m_selection.setGroup({});
+    showGroup();
 }
 
 void ComparisonView::setGroup(const PhotoGroup& group)
 {
     startTransition();
-    m_photoIndexes = m_photos ? group.photoIndexes : QList<qsizetype>();
-    m_championPosition = suggestedPosition();
-    m_currentPosition = 0;
-    if (viewMode() == ViewMode::Duel)
-        m_currentPosition = challengerCycle().firstFrom(0).value_or(m_championPosition);
-    m_zoom = ZoomState{};
-    m_fittedImages.clear();
-    requestVisibleImages();
-    updateCursor();
-    update();
-    if (!m_photoIndexes.isEmpty())
-        emit currentPhotoChanged(m_photoIndexes[m_currentPosition], m_currentPosition, m_photoIndexes.size());
-    emit viewModeChanged(viewMode());
+    m_selection.setGroup(group.photoIndexes);
+    showGroup();
 }
 
 ImageLevel ComparisonView::levelForGroupSize(qsizetype photoCount) const
 {
-    const bool showsDuel = m_mode == ViewMode::Duel && photoCount >= minimumDuelPhotoCount;
-    const qsizetype tileCount = showsDuel ? duelTileCount : photoCount;
+    const qsizetype tileCount = m_selection.viewModeFor(photoCount) == ViewMode::Duel ? duelTileCount : photoCount;
     const QList<QRect> grid = ComparisonGeometry::tileRects(tileCount, tileArea(), defaultAspectRatio, tileSpacing);
     if (grid.isEmpty())
         return ImageLevel::Thumbnail;
@@ -73,91 +64,57 @@ ImageLevel ComparisonView::levelForGroupSize(qsizetype photoCount) const
 
 const QList<qsizetype>& ComparisonView::photoIndexes() const
 {
-    return m_photoIndexes;
+    return m_selection.photoIndexes();
 }
 
 std::optional<qsizetype> ComparisonView::currentPhotoIndex() const
 {
-    if (m_photoIndexes.isEmpty())
-        return std::nullopt;
-    return m_photoIndexes[m_currentPosition];
+    return m_selection.currentPhotoIndex();
 }
 
 std::optional<qsizetype> ComparisonView::championPhotoIndex() const
 {
-    if (viewMode() != ViewMode::Duel || m_photoIndexes.isEmpty())
-        return std::nullopt;
-    return m_photoIndexes[m_championPosition];
+    return m_selection.championPhotoIndex();
 }
 
 void ComparisonView::selectPhoto(qsizetype photoIndex)
 {
-    const qsizetype position = m_photoIndexes.indexOf(photoIndex);
-    if (position < 0)
-        return;
-    if (viewMode() != ViewMode::Duel)
-        setCurrentPosition(position);
-    else if (position != m_championPosition)
-        showChallenger(challengerCycle().firstFrom(position));
+    changeSelection([this, photoIndex] { m_selection.selectPhoto(photoIndex); });
 }
 
 void ComparisonView::selectNextPhoto()
 {
-    if (viewMode() == ViewMode::Duel)
-        showChallenger(challengerCycle().next(m_currentPosition));
-    else
-        setCurrentPosition(wrappedPosition(m_currentPosition + 1));
+    changeSelection([this] { m_selection.selectNext(); });
 }
 
 void ComparisonView::selectPreviousPhoto()
 {
-    if (viewMode() == ViewMode::Duel)
-        showChallenger(challengerCycle().previous(m_currentPosition));
-    else
-        setCurrentPosition(wrappedPosition(m_currentPosition - 1));
+    changeSelection([this] { m_selection.selectPrevious(); });
 }
 
-ComparisonView::ViewMode ComparisonView::viewMode() const
+ViewMode ComparisonView::viewMode() const
 {
-    // Duel mode stays chosen across groups, but a group too small for it is shown as a grid.
-    if (m_mode == ViewMode::Duel && !canDuel())
-        return ViewMode::Grid;
-    return m_mode;
+    return m_selection.viewMode();
 }
 
 bool ComparisonView::canDuel() const
 {
-    return m_photoIndexes.size() >= minimumDuelPhotoCount;
+    return m_selection.canDuel();
 }
 
 void ComparisonView::setViewMode(ViewMode mode)
 {
-    if (mode == m_mode)
-        return;
-    if (mode != ViewMode::Duel) {
-        setMode(mode);
-        return;
-    }
-    if (!canDuel())
-        return;
-    m_championPosition = suggestedPosition();
-    setMode(ViewMode::Duel);
-    keepChallengerValid();
+    changeSelection([this, mode] { m_selection.setViewMode(mode); });
 }
 
 void ComparisonView::lockCurrentPhoto()
 {
-    if (!canDuel())
-        return;
-    const qsizetype challenger = viewMode() == ViewMode::Duel ? m_championPosition : m_currentPosition;
-    m_championPosition = m_currentPosition;
-    setMode(ViewMode::Duel);
-    showChallenger(challengerCycle().firstFrom(challenger));
+    changeSelection([this] { m_selection.lockCurrentPhoto(); });
 }
 
 void ComparisonView::toggleActualSize()
 {
-    if (m_photoIndexes.isEmpty())
+    if (m_selection.photoIndexes().isEmpty())
         return;
     if (!m_zoom.isFitted()) {
         resetZoom();
@@ -219,7 +176,7 @@ void ComparisonView::mousePressEvent(QMouseEvent* event)
     if (!tile || event->button() != Qt::LeftButton)
         return;
     if (viewMode() != ViewMode::Duel)
-        setCurrentPosition(tile->position);
+        selectPhoto(tile->photoIndex);
     m_dragTile = tile;
     m_lastDragPosition = event->position().toPoint();
     updateCursor();
@@ -249,7 +206,7 @@ void ComparisonView::mouseDoubleClickEvent(QMouseEvent*)
 
 QList<ComparisonView::Tile> ComparisonView::tiles() const
 {
-    if (m_photoIndexes.isEmpty())
+    if (m_selection.photoIndexes().isEmpty())
         return {};
     switch (viewMode()) {
     case ViewMode::Single:
@@ -264,11 +221,12 @@ QList<ComparisonView::Tile> ComparisonView::tiles() const
 
 QList<ComparisonView::Tile> ComparisonView::gridTiles() const
 {
+    const QList<qsizetype>& photoIndexes = m_selection.photoIndexes();
     QList<Tile> result;
-    const QList<QRect> bounds = ComparisonGeometry::tileRects(m_photoIndexes.size(), tileArea(),
-                                                              aspectRatio(m_photoIndexes.first()), tileSpacing);
+    const QList<QRect> bounds = ComparisonGeometry::tileRects(photoIndexes.size(), tileArea(),
+                                                              aspectRatio(photoIndexes.first()), tileSpacing);
     for (qsizetype position = 0; position < bounds.size(); ++position)
-        result.append(Tile{position, m_photoIndexes[position], bounds[position]});
+        result.append(Tile{position, photoIndexes[position], bounds[position]});
     return result;
 }
 
@@ -277,21 +235,19 @@ QList<ComparisonView::Tile> ComparisonView::duelTiles() const
     const QList<QRect> bounds = duelBounds();
     if (bounds.size() < duelTileCount)
         return {};
-    QList<Tile> result{Tile{m_championPosition, m_photoIndexes[m_championPosition], bounds[0]}};
-    if (hasChallenger())
-        result.append(Tile{m_currentPosition, m_photoIndexes[m_currentPosition], bounds[1]});
+    const QList<qsizetype>& photoIndexes = m_selection.photoIndexes();
+    const qsizetype champion = m_selection.championPosition();
+    const qsizetype current = m_selection.currentPosition();
+    QList<Tile> result{Tile{champion, photoIndexes[champion], bounds[0]}};
+    if (m_selection.hasChallenger())
+        result.append(Tile{current, photoIndexes[current], bounds[1]});
     return result;
 }
 
 QList<QRect> ComparisonView::duelBounds() const
 {
-    return ComparisonGeometry::tileRects(duelTileCount, tileArea(), aspectRatio(m_photoIndexes[m_championPosition]),
-                                         tileSpacing);
-}
-
-bool ComparisonView::hasChallenger() const
-{
-    return m_currentPosition != m_championPosition;
+    const qsizetype championIndex = m_selection.photoIndexes()[m_selection.championPosition()];
+    return ComparisonGeometry::tileRects(duelTileCount, tileArea(), aspectRatio(championIndex), tileSpacing);
 }
 
 QRect ComparisonView::tileArea() const
@@ -313,18 +269,18 @@ ComparisonView::Tile ComparisonView::currentTile() const
 {
     switch (viewMode()) {
     case ViewMode::Single:
-        return Tile{m_currentPosition, m_photoIndexes[m_currentPosition], rect()};
+        return Tile{m_selection.currentPosition(), *m_selection.currentPhotoIndex(), rect()};
     case ViewMode::Duel:
-        return duelTiles().value(hasChallenger() ? 1 : 0);
+        return duelTiles().value(m_selection.hasChallenger() ? 1 : 0);
     case ViewMode::Grid:
         break;
     }
-    return gridTiles().value(m_currentPosition);
+    return gridTiles().value(m_selection.currentPosition());
 }
 
 QSizeF ComparisonView::imageSize(qsizetype photoIndex) const
 {
-    const QSize oriented = (*m_photos)[photoIndex].orientedPixelSize();
+    const QSize oriented = m_photos[photoIndex].orientedPixelSize();
     if (oriented.isValid() && !oriented.isEmpty())
         return oriented;
     const QImage available = m_images.bestAvailableImage(photoIndex, ImageLevel::Thumbnail);
@@ -356,86 +312,59 @@ void ComparisonView::requestVisibleImages()
         const ImageLevel level = neededLevel(display, visibleTiles.size());
         m_images.request(tile.photoIndex, level, RequestPriority::Visible);
         for (const qsizetype position : prefetchPositions(tile))
-            m_images.request(m_photoIndexes[position], level, RequestPriority::Prefetch);
+            m_images.request(m_selection.photoIndexes()[position], level, RequestPriority::Prefetch);
     }
 }
 
 QList<qsizetype> ComparisonView::prefetchPositions(const Tile& tile) const
 {
-    switch (viewMode()) {
-    case ViewMode::Single:
-        return {wrappedPosition(tile.position + 1), wrappedPosition(tile.position - 1)};
-    case ViewMode::Duel: {
-        if (tile.position != m_currentPosition || !hasChallenger())
-            return {};
-        const ChallengerCycle cycle = challengerCycle();
-        return {cycle.next(tile.position).value_or(tile.position), cycle.previous(tile.position).value_or(tile.position)};
-    }
-    case ViewMode::Grid:
-        break;
-    }
-    return {};
+    if (viewMode() == ViewMode::Grid || tile.position != m_selection.currentPosition())
+        return {};
+    return {m_selection.nextPosition(), m_selection.previousPosition()};
 }
 
-qsizetype ComparisonView::wrappedPosition(qsizetype position) const
+void ComparisonView::showGroup()
 {
-    const qsizetype count = m_photoIndexes.size();
-    return count == 0 ? 0 : (position % count + count) % count;
-}
-
-void ComparisonView::setCurrentPosition(qsizetype position)
-{
-    if (m_photoIndexes.isEmpty())
-        return;
-    const qsizetype clamped = std::clamp<qsizetype>(position, 0, m_photoIndexes.size() - 1);
-    if (clamped == m_currentPosition)
-        return;
-    m_currentPosition = clamped;
-    if (viewMode() != ViewMode::Grid)
-        requestVisibleImages();
-    update();
-    emit currentPhotoChanged(m_photoIndexes[m_currentPosition], m_currentPosition, m_photoIndexes.size());
-}
-
-void ComparisonView::setMode(ViewMode mode)
-{
-    m_mode = mode;
+    m_zoom = ZoomState{};
     m_fittedImages.clear();
     requestVisibleImages();
+    updateCursor();
     update();
+    if (!m_selection.photoIndexes().isEmpty())
+        emitCurrentPhotoChanged();
     emit viewModeChanged(viewMode());
 }
 
-qsizetype ComparisonView::suggestedPosition() const
+void ComparisonView::changeSelection(const std::function<void()>& change)
 {
-    if (m_photoIndexes.isEmpty())
-        return 0;
-    const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes);
-    return best ? m_photoIndexes.indexOf(*best) : 0;
+    const ViewMode previousMode = viewMode();
+    const qsizetype previousPosition = m_selection.currentPosition();
+    const qsizetype previousChampion = m_selection.championPosition();
+    change();
+    const bool modeChanged = viewMode() != previousMode;
+    const bool positionChanged = m_selection.currentPosition() != previousPosition;
+    if (!modeChanged && !positionChanged && m_selection.championPosition() == previousChampion)
+        return;
+    if (modeChanged)
+        m_fittedImages.clear();
+    if (modeChanged || viewMode() != ViewMode::Grid)
+        requestVisibleImages();
+    update();
+    if (modeChanged)
+        emit viewModeChanged(viewMode());
+    if (positionChanged)
+        emitCurrentPhotoChanged();
 }
 
-ChallengerCycle ComparisonView::challengerCycle() const
+void ComparisonView::emitCurrentPhotoChanged()
 {
-    QList<Decision> decisions;
-    for (const qsizetype photoIndex : m_photoIndexes)
-        decisions.append(m_session.decision(photoIndex));
-    return ChallengerCycle(decisions, m_championPosition);
-}
-
-void ComparisonView::showChallenger(std::optional<qsizetype> position)
-{
-    // Without any challenger left, the champion becomes the current photo, so keys decide it.
-    setCurrentPosition(position.value_or(m_championPosition));
-}
-
-void ComparisonView::keepChallengerValid()
-{
-    showChallenger(challengerCycle().firstFrom(m_currentPosition));
+    emit currentPhotoChanged(*m_selection.currentPhotoIndex(), m_selection.currentPosition(),
+                             m_selection.photoIndexes().size());
 }
 
 void ComparisonView::zoomAt(const QPoint& point, double zoom)
 {
-    if (m_photoIndexes.isEmpty())
+    if (m_selection.photoIndexes().isEmpty())
         return;
     const Tile tile = tileAt(point).value_or(currentTile());
     m_zoom = ComparisonGeometry::zoomedAt(m_zoom, tile.bounds, imageSize(tile.photoIndex), point, zoom);
@@ -454,7 +383,7 @@ void ComparisonView::updateCursor()
 
 void ComparisonView::onImageReady(qsizetype photoIndex)
 {
-    if (m_photoIndexes.contains(photoIndex))
+    if (m_selection.photoIndexes().contains(photoIndex))
         update();
 }
 
@@ -462,13 +391,12 @@ void ComparisonView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
 {
     m_animatedPhotos.clear();
     for (const qsizetype photoIndex : photoIndexes) {
-        if (m_photoIndexes.contains(photoIndex))
+        if (m_selection.photoIndexes().contains(photoIndex))
             m_animatedPhotos.append(photoIndex);
     }
     if (m_animatedPhotos.isEmpty())
         return;
-    if (viewMode() == ViewMode::Duel)
-        keepChallengerValid();
+    changeSelection([this] { m_selection.keepChallengerValid(); });
     m_decisionAnimation.stop();
     m_decisionAnimation.start();
     update();
@@ -476,7 +404,7 @@ void ComparisonView::onDecisionsChanged(const QList<qsizetype>& photoIndexes)
 
 void ComparisonView::startTransition()
 {
-    if (!isVisible() || m_photoIndexes.isEmpty())
+    if (!isVisible() || m_selection.photoIndexes().isEmpty())
         return;
     // The previous group fades out over the new one, which also hides its images loading.
     m_previousFrame = grab();
@@ -496,7 +424,7 @@ void ComparisonView::paintTile(QPainter& painter, const Tile& tile, qsizetype ti
     }
     if (decision == Decision::Keep)
         paintKeptBorder(painter, imageRect);
-    if (tile.position == m_currentPosition && viewMode() != ViewMode::Single)
+    if (tile.position == m_selection.currentPosition() && viewMode() != ViewMode::Single)
         paintSelection(painter, imageRect);
     if (m_showsOverlays)
         TileOverlayPainter(painter).paint(imageRect, overlay(tile, decision));
@@ -533,17 +461,18 @@ void ComparisonView::paintOutline(QPainter& painter, const QRectF& rect, const Q
 
 TileOverlay ComparisonView::overlay(const Tile& tile, Decision decision) const
 {
-    const PhotoRecord& photo = (*m_photos)[tile.photoIndex];
-    const PhotoRecord& first = (*m_photos)[m_photoIndexes.first()];
+    const QList<qsizetype>& photoIndexes = m_selection.photoIndexes();
+    const PhotoRecord& photo = m_photos[tile.photoIndex];
+    const PhotoRecord& first = m_photos[photoIndexes.first()];
     TileOverlay overlay;
     overlay.photoNumber = static_cast<int>(tile.position) + 1;
-    overlay.isSuggested = BestPhotoPicker::bestPhoto(*m_photos, m_photoIndexes) == tile.photoIndex;
-    overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_championPosition;
+    overlay.isSuggested = BestPhotoPicker::bestPhoto(m_photos, photoIndexes) == tile.photoIndex;
+    overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_selection.championPosition();
     overlay.decision = decision;
     overlay.decisionScale = decisionScale(tile.photoIndex);
     overlay.fileName = photo.fileName();
     overlay.offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
-    overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(*m_photos, m_photoIndexes, tile.photoIndex);
+    overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(m_photos, photoIndexes, tile.photoIndex);
     overlay.zoomPercent = zoomPercent(tile);
     return overlay;
 }
@@ -576,7 +505,7 @@ void ComparisonView::paintTransition(QPainter& painter) const
 
 void ComparisonView::paintNoChallenger(QPainter& painter) const
 {
-    if (viewMode() != ViewMode::Duel || m_photoIndexes.isEmpty() || hasChallenger())
+    if (viewMode() != ViewMode::Duel || m_selection.hasChallenger())
         return;
     painter.save();
     painter.setPen(palette().color(QPalette::PlaceholderText));

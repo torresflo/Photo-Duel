@@ -10,6 +10,7 @@ class EmptyStateView;
 class GroupListPanel;
 class HeaderBar;
 class PhotoImageCache;
+struct PhotoRecord;
 class QAction;
 class QActionGroup;
 class QLabel;
@@ -29,8 +30,8 @@ class MainWindowUi
     Q_DECLARE_TR_FUNCTIONS(MainWindowUi)
 
 public:
-    MainWindowUi(QMainWindow& window, QUndoStack& undoStack, PhotoImageCache& images, ThumbnailCache& thumbnails,
-                 const CullingSession& session);
+    MainWindowUi(QMainWindow& window, QUndoStack& undoStack, const QList<PhotoRecord>& photos, PhotoImageCache& images,
+                 ThumbnailCache& thumbnails, const CullingSession& session);
 
     QAction* openAction = nullptr;
     QAction* reopenAction = nullptr;
@@ -108,9 +109,11 @@ private:
     QAction* addCheckableAction(QMenu& menu, const QString& text, bool checked);
     void makeExclusive(const QList<QAction*>& actions);
 
-    void createCentralWidget(PhotoImageCache& images, ThumbnailCache& thumbnails, const CullingSession& session);
-    QWidget* createWorkspace(PhotoImageCache& images, ThumbnailCache& thumbnails, const CullingSession& session);
-    QWidget* createViewArea(PhotoImageCache& images, const CullingSession& session);
+    void createCentralWidget(const QList<PhotoRecord>& photos, PhotoImageCache& images, ThumbnailCache& thumbnails,
+                             const CullingSession& session);
+    QWidget* createWorkspace(const QList<PhotoRecord>& photos, PhotoImageCache& images, ThumbnailCache& thumbnails,
+                             const CullingSession& session);
+    QWidget* createViewArea(const QList<PhotoRecord>& photos, PhotoImageCache& images, const CullingSession& session);
     SegmentedControl* createViewModeControl();
     ShortcutHintBar* createHintBar();
     void createStatusBar();
