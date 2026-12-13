@@ -14,6 +14,8 @@ qt_add_executable(PhotoDuel WIN32
     main.cpp
     MainWindow.cpp
     MainWindow.h
+    MainWindowUi.cpp
+    MainWindowUi.h
     dialogs/GroupingDialog.cpp
     dialogs/GroupingDialog.h
     dialogs/ShortcutDialog.cpp

@@ -6,18 +6,18 @@
 #include "CountText.h"
 #include "DecisionController.h"
 #include "GroupListPanel.h"
+#include "MainWindowUi.h"
 #include "analysis/AnalysisRunner.h"
 #include "analysis/PhotoDescription.h"
 #include "culling/CullingSession.h"
 #include "culling/DecisionStore.h"
 #include "dialogs/GroupingDialog.h"
-#include "loading/PhotoImageCache.h"
-#include "trash/TrashPlan.h"
 #include "dialogs/ShortcutDialog.h"
+#include "loading/PhotoImageCache.h"
 #include "loading/ThumbnailCache.h"
+#include "trash/TrashPlan.h"
 #include "widgets/EmptyStateView.h"
 #include "widgets/HeaderBar.h"
-#include "widgets/SegmentedControl.h"
 #include "widgets/ShortcutHintBar.h"
 #include "widgets/Toast.h"
 
@@ -35,7 +35,6 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QUndoStack>
-#include <QVBoxLayout>
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
@@ -49,17 +48,117 @@ MainWindow::MainWindow(QWidget* parent)
     m_session = new CullingSession(this);
     m_analysisRunner = new AnalysisRunner(this);
     m_undoStack = new QUndoStack(this);
+    m_ui = std::make_unique<MainWindowUi>(*this, *m_undoStack, *m_images, *m_coverThumbnails, *m_session);
+    m_decisionController = new DecisionController(*m_session, *m_undoStack, m_analysis.photos, *m_ui->comparisonView,
+                                                  *m_ui->groupListPanel, *m_ui->toast, this);
 
-    createMenus();
-    createViews();
-    createStatusBar();
+    connectFileActions();
+    connectEditActions();
+    connectDecideActions();
+    connectNavigateActions();
+    connectViewActions();
+    connectHelpActions();
+    connectViews();
     restoreSettings();
     showWelcome();
-    connectAnalysisRunner();
+    connectServices();
+}
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::connectFileActions()
+{
+    connect(m_ui->openAction, &QAction::triggered, this, &MainWindow::chooseFolder);
+    connect(m_ui->reopenAction, &QAction::triggered, this, &MainWindow::reopenLastFolder);
+    connect(m_ui->showInExplorerAction, &QAction::triggered, this, &MainWindow::showCurrentPhotoInExplorer);
+    connect(m_ui->applyAction, &QAction::triggered, this, &MainWindow::moveRejectedPhotosToTrash);
+    connect(m_ui->quitAction, &QAction::triggered, this, &QWidget::close);
+}
+
+void MainWindow::connectEditActions()
+{
+    connect(m_ui->undoAction, &QAction::triggered, m_decisionController, &DecisionController::showUndoneCommand);
+    connect(m_ui->redoAction, &QAction::triggered, m_decisionController, &DecisionController::showRedoneCommand);
+}
+
+void MainWindow::connectDecideActions()
+{
+    DecisionController* decisions = m_decisionController;
+    connect(m_ui->keepAction, &QAction::triggered, decisions, [decisions] { decisions->decideCurrentPhoto(Decision::Keep); });
+    connect(m_ui->rejectAction, &QAction::triggered, decisions, [decisions] { decisions->decideCurrentPhoto(Decision::Reject); });
+    connect(m_ui->cycleDecisionAction, &QAction::triggered, decisions, &DecisionController::cycleCurrentDecision);
+    connect(m_ui->rightWinsAction, &QAction::triggered, decisions, &DecisionController::rightWins);
+    for (int position = 0; position < m_ui->keepOnlyActions.size(); ++position)
+        connect(m_ui->keepOnlyActions[position], &QAction::triggered, decisions,
+                [decisions, position] { decisions->keepOnlyPhoto(position); });
+    connect(m_ui->keepSuggestedAction, &QAction::triggered, decisions, &DecisionController::keepSuggestedPhoto);
+    connect(m_ui->keepUndecidedAction, &QAction::triggered, decisions,
+            [decisions] { decisions->decideUndecidedPhotos(Decision::Keep); });
+    connect(m_ui->rejectUndecidedAction, &QAction::triggered, decisions,
+            [decisions] { decisions->decideUndecidedPhotos(Decision::Reject); });
+}
+
+void MainWindow::connectNavigateActions()
+{
+    GroupListPanel* groups = m_ui->groupListPanel;
+    connect(m_ui->nextGroupAction, &QAction::triggered, groups, [groups] { groups->moveSelection(1); });
+    connect(m_ui->previousGroupAction, &QAction::triggered, groups, [groups] { groups->moveSelection(-1); });
+    connect(m_ui->nextGroupToDoAction, &QAction::triggered, groups, &GroupListPanel::selectNextGroupToDo);
+    connect(m_ui->firstGroupAction, &QAction::triggered, groups, [groups] { groups->selectGroup(0); });
+    connect(m_ui->lastGroupAction, &QAction::triggered, groups, [groups] { groups->selectGroup(groups->rowCount() - 1); });
+    connect(m_ui->nextPhotoAction, &QAction::triggered, m_ui->comparisonView, &ComparisonView::selectNextPhoto);
+    connect(m_ui->previousPhotoAction, &QAction::triggered, m_ui->comparisonView, &ComparisonView::selectPreviousPhoto);
+}
+
+void MainWindow::connectViewActions()
+{
+    ComparisonView* view = m_ui->comparisonView;
+    GroupListPanel* groups = m_ui->groupListPanel;
+    // The view mode actions follow the order of ComparisonView::ViewMode.
+    for (int mode = 0; mode < m_ui->viewModeActions.size(); ++mode)
+        connect(m_ui->viewModeActions[mode], &QAction::triggered, view,
+                [view, mode] { view->setViewMode(static_cast<ComparisonView::ViewMode>(mode)); });
+    connect(m_ui->lockPhotoAction, &QAction::triggered, view, &ComparisonView::lockCurrentPhoto);
+    connect(m_ui->actualSizeAction, &QAction::triggered, view, &ComparisonView::toggleActualSize);
+    connect(m_ui->fitOrExitFullScreenAction, &QAction::triggered, this, &MainWindow::fitOrExitFullScreen);
+    connect(m_ui->showToDoAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::ToDo); });
+    connect(m_ui->showDoneAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::Done); });
+    connect(m_ui->showAllAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::All); });
+    connect(m_ui->overlaysAction, &QAction::triggered, view, &ComparisonView::setOverlaysVisible);
+    connect(m_ui->hintBarAction, &QAction::toggled, this, &MainWindow::setHintBarVisible);
+    connect(m_ui->fullScreenAction, &QAction::toggled, this, &MainWindow::setFullScreen);
+    connect(m_ui->groupingSettingsAction, &QAction::triggered, this, &MainWindow::showGroupingSettings);
+    connect(m_ui->themeActions, &QActionGroup::triggered, this,
+            [this](QAction* action) { setThemeMode(static_cast<Theme::Mode>(action->data().toInt())); });
+}
+
+void MainWindow::connectHelpActions()
+{
+    connect(m_ui->keyboardShortcutsAction, &QAction::triggered, this, &MainWindow::showKeyboardShortcuts);
+    connect(m_ui->aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
+    connect(m_ui->aboutQtAction, &QAction::triggered, qApp, &QApplication::aboutQt);
+}
+
+void MainWindow::connectViews()
+{
+    connect(m_ui->groupListPanel, &GroupListPanel::currentGroupChanged, this, &MainWindow::showGroup);
+    connect(m_ui->groupListPanel, &GroupListPanel::rowsRefreshed, this, &MainWindow::updateEmptyState);
+    connect(m_ui->comparisonView, &ComparisonView::currentPhotoChanged, this, &MainWindow::showPhotoInformation);
+    connect(m_ui->comparisonView, &ComparisonView::viewModeChanged, this, &MainWindow::showViewMode);
+    showViewMode(m_ui->comparisonView->viewMode());
+}
+
+void MainWindow::connectServices()
+{
+    connect(m_analysisRunner, &AnalysisRunner::photosRead, this, &MainWindow::showPhotos);
+    connect(m_analysisRunner, &AnalysisRunner::groupsFound, this, &MainWindow::appendGroups);
+    connect(m_analysisRunner, &AnalysisRunner::sharpnessScored, this, &MainWindow::applySharpness);
+    connect(m_analysisRunner, &AnalysisRunner::progressChanged, this, &MainWindow::showProgress);
+    connect(m_analysisRunner, &AnalysisRunner::finished, this, &MainWindow::finishAnalysis);
     connect(m_session, &CullingSession::decisionsChanged, this, &MainWindow::updateDecisionSummary);
     connect(m_session, &CullingSession::saveFailed, this, [this] {
         const QString path = FolderDatabase::filePath(m_analysis.folderPath, DecisionStore::fileName);
-        m_toast->showMessage(tr("Could not save decisions in %1").arg(QDir::toNativeSeparators(path)), 5000);
+        m_ui->toast->showMessage(tr("Could not save decisions in %1").arg(QDir::toNativeSeparators(path)), 5000);
     });
 }
 
@@ -68,9 +167,9 @@ void MainWindow::openFolder(const QString& folderPath)
     stopAnalysis();
     AppSettings::setLastFolder(folderPath);
     setWindowTitle(QString("Photo Duel - %1").arg(QFileInfo(folderPath).fileName()));
-    m_header->setFolder(folderPath);
-    m_header->setStatus(tr("Reading photos…"));
-    m_pages->setCurrentWidget(m_workspace);
+    m_ui->header->setFolder(folderPath);
+    m_ui->header->setStatus(tr("Reading photos…"));
+    m_ui->pages->setCurrentWidget(m_ui->workspace);
     m_analysis.folderPath = folderPath;
     m_pendingFocusPhoto.reset();
     m_analysisRunner->analyze(folderPath, m_parameters);
@@ -80,19 +179,19 @@ void MainWindow::openFolder(const QString& folderPath)
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     AppSettings::setWindowGeometry(saveGeometry());
-    AppSettings::setSplitterState(m_splitter->saveState());
+    AppSettings::setSplitterState(m_ui->splitter->saveState());
     event->accept();
 }
 
 void MainWindow::restoreSettings()
 {
     restoreGeometry(AppSettings::windowGeometry());
-    m_splitter->restoreState(AppSettings::splitterState());
+    m_ui->splitter->restoreState(AppSettings::splitterState());
     // The saved state includes a handle width, so the thin handle is set after restoring it.
-    m_splitter->setHandleWidth(1);
+    m_ui->splitter->setHandleWidth(1);
     m_parameters = AppSettings::groupingParameters();
-    m_hintBarAction->setChecked(AppSettings::showsShortcutHints());
-    m_fullScreenAction->setChecked(isFullScreen());
+    m_ui->hintBarAction->setChecked(AppSettings::showsShortcutHints());
+    m_ui->fullScreenAction->setChecked(isFullScreen());
     setThemeMode(AppSettings::themeMode());
 }
 
@@ -100,23 +199,23 @@ void MainWindow::setThemeMode(Theme::Mode mode)
 {
     m_theme->setMode(mode);
     AppSettings::setThemeMode(mode);
-    for (QAction* action : m_themeActions->actions())
+    for (QAction* action : m_ui->themeActions->actions())
         action->setChecked(action->data().toInt() == static_cast<int>(mode));
 }
 
 void MainWindow::showWelcome()
 {
-    QList<QAction*> actions{m_openAction};
+    QList<QAction*> actions{m_ui->openAction};
     const QFileInfo lastFolder(AppSettings::lastFolder());
     if (lastFolder.isDir()) {
-        m_reopenAction->setText(tr("Reopen %1").arg(lastFolder.fileName().replace('&', "&&")));
-        actions.append(m_reopenAction);
+        m_ui->reopenAction->setText(tr("Reopen %1").arg(lastFolder.fileName().replace('&', "&&")));
+        actions.append(m_ui->reopenAction);
     }
-    m_welcome->setContent(tr("Photo Duel"),
-                          tr("Open a folder: its similar photos are grouped, then you keep the best of each group "
-                             "from the keyboard. Press ? to see every shortcut."),
-                          actions);
-    m_pages->setCurrentWidget(m_welcome);
+    m_ui->welcome->setContent(tr("Photo Duel"),
+                              tr("Open a folder: its similar photos are grouped, then you keep the best of each group "
+                                 "from the keyboard. Press ? to see every shortcut."),
+                              actions);
+    m_ui->pages->setCurrentWidget(m_ui->welcome);
     updateActionAvailability();
 }
 
@@ -125,101 +224,9 @@ void MainWindow::reopenLastFolder()
     openFolder(AppSettings::lastFolder());
 }
 
-void MainWindow::createViews()
-{
-    m_welcome = new EmptyStateView;
-    m_workspace = createWorkspace();
-    m_decisionController = new DecisionController(*m_session, *m_undoStack, m_analysis.photos, *m_comparisonView,
-                                                  *m_groupListPanel, *m_toast, this);
-    m_pages = new QStackedWidget;
-    m_pages->addWidget(m_welcome);
-    m_pages->addWidget(m_workspace);
-    setCentralWidget(m_pages);
-    m_comparisonView->setFocus();
-
-    connect(m_groupListPanel, &GroupListPanel::currentGroupChanged, this, &MainWindow::showGroup);
-    connect(m_groupListPanel, &GroupListPanel::rowsRefreshed, this, &MainWindow::updateEmptyState);
-    connect(m_comparisonView, &ComparisonView::currentPhotoChanged, this, &MainWindow::showPhotoInformation);
-    connect(m_comparisonView, &ComparisonView::viewModeChanged, this, &MainWindow::showViewMode);
-    showViewMode(m_comparisonView->viewMode());
-}
-
-QWidget* MainWindow::createWorkspace()
-{
-    m_viewModeControl = createViewModeControl();
-    m_header = new HeaderBar(*m_applyAction, *m_viewModeControl);
-    m_splitter = new QSplitter;
-    // In the order of GroupFilterModel::Filter.
-    const QList<QAction*> filterActions{m_showToDoAction, m_showDoneAction, m_showAllAction};
-    m_groupListPanel = new GroupListPanel(*m_coverThumbnails, *m_session, filterActions);
-    m_splitter->addWidget(m_groupListPanel);
-    m_splitter->addWidget(createViewArea());
-    m_splitter->setStretchFactor(1, 1);
-    m_splitter->setSizes({300, 1100});
-
-    auto* workspace = new QWidget;
-    auto* layout = new QVBoxLayout(workspace);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(m_header);
-    layout->addWidget(m_splitter, 1);
-    return workspace;
-}
-
-QWidget* MainWindow::createViewArea()
-{
-    m_comparisonView = new ComparisonView(*m_images, *m_session);
-    m_emptyState = new EmptyStateView;
-    m_viewStack = new QStackedWidget;
-    m_viewStack->addWidget(m_comparisonView);
-    m_viewStack->addWidget(m_emptyState);
-    m_toast = new Toast(m_viewStack);
-    connect(m_viewStack, &QStackedWidget::currentChanged, m_toast, &QWidget::raise);
-    m_hintBar = createHintBar();
-
-    auto* area = new QWidget;
-    auto* layout = new QVBoxLayout(area);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(m_viewStack, 1);
-    layout->addWidget(m_hintBar);
-    return area;
-}
-
-SegmentedControl* MainWindow::createViewModeControl()
-{
-    // Segments follow the order of ComparisonView::ViewMode.
-    auto* control = new SegmentedControl;
-    const QStringList texts{tr("Duel"), tr("Single"), tr("Grid")};
-    for (int index = 0; index < m_viewModeActions.size(); ++index) {
-        control->addSegment(m_viewModeActions[index]);
-        control->setSegmentText(index, texts[index]);
-    }
-    return control;
-}
-
-ShortcutHintBar* MainWindow::createHintBar()
-{
-    // Ordered by importance: the bar drops the last ones when it is too narrow.
-    const QList<ShortcutHintBar::Hint> hints{
-        {{"1–9"}, tr("keep one, reject others")},
-        {{"Enter"}, tr("keep ★")},
-        {{"K"}, tr("keep")},
-        {{"X"}, tr("reject")},
-        {{"Ctrl+Z"}, tr("undo")},
-        {{"↑", "↓"}, tr("group")},
-        {{"←", "→"}, tr("photo")},
-        {{"D", "F", "G"}, tr("duel / single / grid")},
-        {{"Z"}, tr("zoom")},
-        {{"H"}, tr("hide overlays")},
-        {{"F11"}, tr("full screen")},
-    };
-    return new ShortcutHintBar(hints, {{"?"}, tr("all shortcuts")});
-}
-
 void MainWindow::setHintBarVisible(bool visible)
 {
-    m_hintBar->setVisible(visible);
+    m_ui->hintBar->setVisible(visible);
     AppSettings::setShowsShortcutHints(visible);
 }
 
@@ -228,256 +235,37 @@ void MainWindow::setFullScreen(bool fullScreen)
     setWindowState(windowState().setFlag(Qt::WindowFullScreen, fullScreen));
     menuBar()->setVisible(!fullScreen);
     statusBar()->setVisible(!fullScreen);
-    m_groupListPanel->setVisible(!fullScreen);
+    m_ui->groupListPanel->setVisible(!fullScreen);
 }
 
 void MainWindow::fitOrExitFullScreen()
 {
-    if (isFullScreen() && !m_comparisonView->isZoomed())
-        m_fullScreenAction->setChecked(false);
+    if (isFullScreen() && !m_ui->comparisonView->isZoomed())
+        m_ui->fullScreenAction->setChecked(false);
     else
-        m_comparisonView->resetZoom();
-}
-
-void MainWindow::createStatusBar()
-{
-    m_photoLabel = new QLabel;
-    statusBar()->addWidget(m_photoLabel, 1);
-}
-
-void MainWindow::createMenus()
-{
-    createFileMenu();
-    createEditMenu();
-    createDecideMenu();
-    createNavigateMenu();
-    createViewMenu();
-    createHelpMenu();
-    for (QAction* menuAction : menuBar()->actions())
-        addMenuActionsToWindow(*menuAction->menu());
-}
-
-void MainWindow::createFileMenu()
-{
-    QMenu* fileMenu = menuBar()->addMenu(tr("&File"));
-    m_openAction = fileMenu->addAction(tr("&Open Folder…"), QKeySequence::Open, this, &MainWindow::chooseFolder);
-    m_groupActions.append(addShortcutAction(fileMenu, tr("&Show in Explorer"), {Qt::CTRL | Qt::Key_R},
-                                            [this] { showCurrentPhotoInExplorer(); }));
-    m_applyAction = addShortcutAction(fileMenu, tr("&Apply Decisions…"), {Qt::CTRL | Qt::Key_Return, Qt::CTRL | Qt::Key_Enter},
-                                      [this] { moveRejectedPhotosToTrash(); });
-    fileMenu->addSeparator();
-    fileMenu->addAction(tr("&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
-
-    m_reopenAction = new QAction(this);
-    connect(m_reopenAction, &QAction::triggered, this, &MainWindow::reopenLastFolder);
-}
-
-void MainWindow::createEditMenu()
-{
-    QMenu* editMenu = menuBar()->addMenu(tr("&Edit"));
-    QAction* undoAction = m_undoStack->createUndoAction(this, tr("&Undo"));
-    undoAction->setShortcuts(QKeySequence::Undo);
-    connect(undoAction, &QAction::triggered, this, [this] { m_decisionController->showUndoneCommand(); });
-    QAction* redoAction = m_undoStack->createRedoAction(this, tr("&Redo"));
-    redoAction->setShortcuts(QKeySequence::Redo);
-    connect(redoAction, &QAction::triggered, this, [this] { m_decisionController->showRedoneCommand(); });
-    editMenu->addAction(undoAction);
-    editMenu->addAction(redoAction);
-}
-
-void MainWindow::createDecideMenu()
-{
-    QMenu* decideMenu = menuBar()->addMenu(tr("&Decide"));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep"), {Qt::Key_K},
-                                            [this] { m_decisionController->decideCurrentPhoto(Decision::Keep); }));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Reject"), {Qt::Key_X},
-                                            [this] { m_decisionController->decideCurrentPhoto(Decision::Reject); }));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Cycle Undecided / Keep / Reject"), {Qt::Key_Space},
-                                            [this] { m_decisionController->cycleCurrentDecision(); }));
-    m_duelActions.append(addShortcutAction(decideMenu, tr("Right Wins: Reject Left, Lock Right"), {Qt::Key_W},
-                                           [this] { m_decisionController->rightWins(); }));
-    decideMenu->addSeparator();
-    QMenu* keepOnlyMenu = decideMenu->addMenu(tr("Keep Only Photo N, Reject Others, Next Group"));
-    m_groupActions.append(keepOnlyMenu->menuAction());
-    for (int position = 0; position < numberedPhotoCount; ++position) {
-        const auto key = static_cast<Qt::Key>(Qt::Key_1 + position);
-        m_keepOnlyActions.append(addShortcutAction(keepOnlyMenu, tr("Photo %1").arg(position + 1), {key, Qt::KeypadModifier | key},
-                                                   [this, position] { m_decisionController->keepOnlyPhoto(position); }));
-    }
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep Suggested ★, Reject Others, Next Group"),
-                                            {Qt::Key_Return, Qt::Key_Enter},
-                                            [this] { m_decisionController->keepSuggestedPhoto(); }));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Keep Undecided, Next Group"), {Qt::SHIFT | Qt::Key_K},
-                                            [this] { m_decisionController->decideUndecidedPhotos(Decision::Keep); }));
-    m_groupActions.append(addShortcutAction(decideMenu, tr("Reject Undecided, Next Group"), {Qt::SHIFT | Qt::Key_X},
-                                            [this] { m_decisionController->decideUndecidedPhotos(Decision::Reject); }));
-}
-
-void MainWindow::createNavigateMenu()
-{
-    QMenu* navigateMenu = menuBar()->addMenu(tr("&Navigate"));
-    m_nextGroupAction = addShortcutAction(navigateMenu, tr("Next Group"), {Qt::Key_Down, Qt::Key_PageDown},
-                                          [this] { m_groupListPanel->moveSelection(1); });
-    m_previousGroupAction = addShortcutAction(navigateMenu, tr("Previous Group"), {Qt::Key_Up, Qt::Key_PageUp},
-                                              [this] { m_groupListPanel->moveSelection(-1); });
-    m_groupListActions.append(addShortcutAction(navigateMenu, tr("Next Group To Do"), {Qt::Key_N},
-                                                [this] { m_groupListPanel->selectNextGroupToDo(); }));
-    m_groupListActions.append(addShortcutAction(navigateMenu, tr("First Group"), {Qt::Key_Home},
-                                                [this] { m_groupListPanel->selectGroup(0); }));
-    m_groupListActions.append(addShortcutAction(navigateMenu, tr("Last Group"), {Qt::Key_End},
-                                                [this] { m_groupListPanel->selectGroup(m_groupListPanel->rowCount() - 1); }));
-    navigateMenu->addSeparator();
-    m_groupActions.append(addShortcutAction(navigateMenu, tr("Next Photo"), {Qt::Key_Right},
-                                            [this] { m_comparisonView->selectNextPhoto(); }));
-    m_groupActions.append(addShortcutAction(navigateMenu, tr("Previous Photo"), {Qt::Key_Left},
-                                            [this] { m_comparisonView->selectPreviousPhoto(); }));
-}
-
-void MainWindow::createViewMenu()
-{
-    QMenu* viewMenu = menuBar()->addMenu(tr("&View"));
-    createViewModeActions(viewMenu);
-    viewMenu->addSeparator();
-    m_duelActions.append(addShortcutAction(viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab},
-                                           [this] { m_comparisonView->lockCurrentPhoto(); }));
-    m_groupActions.append(addShortcutAction(viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z},
-                                            [this] { m_comparisonView->toggleActualSize(); }));
-    addShortcutAction(viewMenu, tr("Fit / Exit Full Screen"), {Qt::Key_Escape}, [this] { fitOrExitFullScreen(); });
-    viewMenu->addSeparator();
-    createFilterActions(viewMenu);
-    viewMenu->addSeparator();
-    m_overlaysAction = addShortcutAction(viewMenu, tr("Show Photo Overlays"), {Qt::Key_H},
-                                         [this] { m_comparisonView->setOverlaysVisible(m_overlaysAction->isChecked()); });
-    m_overlaysAction->setCheckable(true);
-    m_overlaysAction->setChecked(true);
-    m_groupActions.append(m_overlaysAction);
-    m_hintBarAction = viewMenu->addAction(tr("Show Shortcut Hints"));
-    m_hintBarAction->setCheckable(true);
-    m_hintBarAction->setChecked(true);
-    connect(m_hintBarAction, &QAction::toggled, this, &MainWindow::setHintBarVisible);
-    m_fullScreenAction = viewMenu->addAction(tr("Full Screen"));
-    m_fullScreenAction->setShortcut(Qt::Key_F11);
-    m_fullScreenAction->setCheckable(true);
-    connect(m_fullScreenAction, &QAction::toggled, this, &MainWindow::setFullScreen);
-    viewMenu->addSeparator();
-    m_groupingSettingsAction = addShortcutAction(viewMenu, tr("Grouping Settings…"), {Qt::Key_S}, [this] { showGroupingSettings(); });
-    createThemeMenu(viewMenu);
-}
-
-void MainWindow::createViewModeActions(QMenu* viewMenu)
-{
-    // In the order of ComparisonView::ViewMode.
-    QAction* duelAction = addShortcutAction(viewMenu, tr("Duel"), {Qt::Key_D},
-                                            [this] { m_comparisonView->setViewMode(ComparisonView::ViewMode::Duel); });
-    QAction* singleAction = addShortcutAction(viewMenu, tr("Single Photo"), {Qt::Key_F},
-                                              [this] { m_comparisonView->setViewMode(ComparisonView::ViewMode::Single); });
-    QAction* gridAction = addShortcutAction(viewMenu, tr("Grid"), {Qt::Key_G},
-                                            [this] { m_comparisonView->setViewMode(ComparisonView::ViewMode::Grid); });
-    m_viewModeActions = {duelAction, singleAction, gridAction};
-    makeExclusive(m_viewModeActions);
-    m_duelActions.append(duelAction);
-    m_groupActions << singleAction << gridAction;
-}
-
-void MainWindow::createFilterActions(QMenu* viewMenu)
-{
-    m_showToDoAction = addShortcutAction(viewMenu, tr("Show Groups To Do"), {Qt::CTRL | Qt::Key_1},
-                                         [this] { m_groupListPanel->setFilter(GroupFilterModel::Filter::ToDo); });
-    m_showDoneAction = addShortcutAction(viewMenu, tr("Show Done Groups"), {Qt::CTRL | Qt::Key_2},
-                                         [this] { m_groupListPanel->setFilter(GroupFilterModel::Filter::Done); });
-    m_showAllAction = addShortcutAction(viewMenu, tr("Show All Groups"), {Qt::CTRL | Qt::Key_3},
-                                        [this] { m_groupListPanel->setFilter(GroupFilterModel::Filter::All); });
-    // In the order of GroupFilterModel::Filter.
-    const QList<QAction*> filterActions{m_showToDoAction, m_showDoneAction, m_showAllAction};
-    makeExclusive(filterActions);
-    m_folderActions.append(filterActions);
-}
-
-void MainWindow::createThemeMenu(QMenu* viewMenu)
-{
-    QMenu* themeMenu = viewMenu->addMenu(tr("&Theme"));
-    m_themeActions = new QActionGroup(this);
-    const QList<std::pair<Theme::Mode, QString>> modes{
-        {Theme::Mode::System, tr("&System")},
-        {Theme::Mode::Light, tr("&Light")},
-        {Theme::Mode::Dark, tr("&Dark")},
-    };
-    for (const auto& [mode, text] : modes) {
-        QAction* action = themeMenu->addAction(text);
-        action->setCheckable(true);
-        action->setData(static_cast<int>(mode));
-        m_themeActions->addAction(action);
-        connect(action, &QAction::triggered, this, [this, mode] { setThemeMode(mode); });
-    }
-}
-
-void MainWindow::createHelpMenu()
-{
-    QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
-    addShortcutAction(helpMenu, tr("Keyboard Shortcuts…"), {Qt::Key_Question, Qt::Key_F1}, [this] { showKeyboardShortcuts(); });
-    helpMenu->addSeparator();
-    helpMenu->addAction(tr("About Photo Duel…"), this, &MainWindow::showAbout);
-    helpMenu->addAction(tr("About Qt…"), qApp, &QApplication::aboutQt);
-}
-
-void MainWindow::addMenuActionsToWindow(const QMenu& menu)
-{
-    // The shortcuts of a hidden menu bar stop firing: the window holds the actions too, for full screen.
-    for (QAction* action : menu.actions()) {
-        if (action->menu())
-            addMenuActionsToWindow(*action->menu());
-        else
-            addAction(action);
-    }
-}
-
-QAction* MainWindow::addShortcutAction(QMenu* menu, const QString& text, const QList<QKeySequence>& shortcuts,
-                                       const std::function<void()>& handler)
-{
-    QAction* action = menu->addAction(text);
-    action->setShortcuts(shortcuts);
-    connect(action, &QAction::triggered, this, handler);
-    return action;
-}
-
-void MainWindow::makeExclusive(const QList<QAction*>& actions)
-{
-    auto* group = new QActionGroup(this);
-    for (QAction* action : actions) {
-        action->setCheckable(true);
-        group->addAction(action);
-    }
+        m_ui->comparisonView->resetZoom();
 }
 
 void MainWindow::updateActionAvailability()
 {
-    const qsizetype photoCount = m_comparisonView->photoIndexes().size();
-    const int rowCount = m_groupListPanel->rowCount();
-    const int row = m_groupListPanel->currentRow();
-    setActionsEnabled(m_folderActions, m_pages->currentWidget() == m_workspace);
-    setActionsEnabled(m_groupListActions, rowCount > 0);
-    setActionsEnabled(m_groupActions, photoCount > 0);
-    setActionsEnabled(m_duelActions, m_comparisonView->canDuel());
-    for (int position = 0; position < m_keepOnlyActions.size(); ++position)
-        m_keepOnlyActions[position]->setEnabled(position < photoCount);
-    m_nextGroupAction->setEnabled(row < rowCount - 1);
-    m_previousGroupAction->setEnabled(row > 0);
-    m_applyAction->setEnabled(m_session->count(Decision::Reject) > 0);
+    const qsizetype photoCount = m_ui->comparisonView->photoIndexes().size();
+    const int rowCount = m_ui->groupListPanel->rowCount();
+    const int row = m_ui->groupListPanel->currentRow();
+    setActionsEnabled(m_ui->folderActions, m_ui->pages->currentWidget() == m_ui->workspace);
+    setActionsEnabled(m_ui->groupListActions, rowCount > 0);
+    setActionsEnabled(m_ui->groupActions, photoCount > 0);
+    setActionsEnabled(m_ui->duelActions, m_ui->comparisonView->canDuel());
+    for (int position = 0; position < m_ui->keepOnlyActions.size(); ++position)
+        m_ui->keepOnlyActions[position]->setEnabled(position < photoCount);
+    m_ui->nextGroupAction->setEnabled(row < rowCount - 1);
+    m_ui->previousGroupAction->setEnabled(row > 0);
+    m_ui->applyAction->setEnabled(m_session->count(Decision::Reject) > 0);
 }
 
 void MainWindow::setActionsEnabled(const QList<QAction*>& actions, bool enabled)
 {
     for (QAction* action : actions)
         action->setEnabled(enabled);
-}
-
-void MainWindow::connectAnalysisRunner()
-{
-    connect(m_analysisRunner, &AnalysisRunner::photosRead, this, &MainWindow::showPhotos);
-    connect(m_analysisRunner, &AnalysisRunner::groupsFound, this, &MainWindow::appendGroups);
-    connect(m_analysisRunner, &AnalysisRunner::sharpnessScored, this, &MainWindow::applySharpness);
-    connect(m_analysisRunner, &AnalysisRunner::progressChanged, this, &MainWindow::showProgress);
-    connect(m_analysisRunner, &AnalysisRunner::finished, this, &MainWindow::finishAnalysis);
 }
 
 void MainWindow::stopAnalysis()
@@ -497,10 +285,10 @@ void MainWindow::regroup(const GroupingParameters& parameters)
     if (m_analysis.photos.isEmpty())
         return;
     stopAnalysis();
-    m_pendingFocusPhoto = m_comparisonView->currentPhotoIndex();
-    m_groupListPanel->clearGroups();
+    m_pendingFocusPhoto = m_ui->comparisonView->currentPhotoIndex();
+    m_ui->groupListPanel->clearGroups();
     m_analysis.groups.clear();
-    m_header->setStatus(tr("%1 photos · regrouping…").arg(m_analysis.photos.size()));
+    m_ui->header->setStatus(tr("%1 photos · regrouping…").arg(m_analysis.photos.size()));
     m_analysisRunner->regroup(m_analysis, parameters);
     updateEmptyState();
 }
@@ -516,24 +304,24 @@ void MainWindow::revealPendingFocus()
 
 bool MainWindow::revealPhoto(qsizetype photoIndex)
 {
-    if (!m_groupListPanel->selectGroupOfPhoto(photoIndex))
+    if (!m_ui->groupListPanel->selectGroupOfPhoto(photoIndex))
         return false;
-    m_comparisonView->selectPhoto(photoIndex);
+    m_ui->comparisonView->selectPhoto(photoIndex);
     return true;
 }
 
 void MainWindow::selectGroupNearPhoto(qsizetype photoIndex)
 {
     const qint64 timestamp = m_analysis.photos[photoIndex].timestampMilliseconds();
-    const int rowCount = m_groupListPanel->rowCount();
+    const int rowCount = m_ui->groupListPanel->rowCount();
     for (int row = 0; row < rowCount; ++row) {
-        const PhotoGroup group = m_groupListPanel->groupAtRow(row);
+        const PhotoGroup group = m_ui->groupListPanel->groupAtRow(row);
         if (m_analysis.photos[group.photoIndexes.last()].timestampMilliseconds() >= timestamp) {
-            m_groupListPanel->selectGroup(row);
+            m_ui->groupListPanel->selectGroup(row);
             return;
         }
     }
-    m_groupListPanel->selectGroup(rowCount - 1);
+    m_ui->groupListPanel->selectGroup(rowCount - 1);
 }
 
 void MainWindow::chooseFolder()
@@ -545,7 +333,7 @@ void MainWindow::chooseFolder()
 
 void MainWindow::showCurrentPhotoInExplorer()
 {
-    const std::optional<qsizetype> photoIndex = m_comparisonView->currentPhotoIndex();
+    const std::optional<qsizetype> photoIndex = m_ui->comparisonView->currentPhotoIndex();
     if (!photoIndex)
         return;
     // Explorer reads "/select," and the path as one argument: quoting it by hand keeps commas in the path.
@@ -554,7 +342,7 @@ void MainWindow::showCurrentPhotoInExplorer()
     explorer.setProgram("explorer.exe");
     explorer.setNativeArguments(QString("/select,\"%1\"").arg(nativePath));
     if (!explorer.startDetached())
-        m_toast->showMessage(tr("Could not open Explorer"));
+        m_ui->toast->showMessage(tr("Could not open Explorer"));
 }
 
 void MainWindow::showGroupingSettings()
@@ -590,21 +378,21 @@ void MainWindow::showPhotos(const QList<PhotoRecord>& photos)
     m_session->open(m_analysis.folderPath, m_analysis.photos);
     m_coverThumbnails->setPhotos(m_analysis.photos);
     m_images->setPhotos(m_analysis.photos);
-    m_groupListPanel->setPhotos(&m_analysis.photos);
-    m_comparisonView->setPhotos(&m_analysis.photos);
-    m_header->setStatus(tr("%1 photos · comparing…").arg(photos.size()));
-    m_header->showAnalysisProgress(0, photos.size());
-    m_photoLabel->clear();
+    m_ui->groupListPanel->setPhotos(&m_analysis.photos);
+    m_ui->comparisonView->setPhotos(&m_analysis.photos);
+    m_ui->header->setStatus(tr("%1 photos · comparing…").arg(photos.size()));
+    m_ui->header->showAnalysisProgress(0, photos.size());
+    m_ui->photoLabel->clear();
     updateDecisionSummary();
 }
 
 void MainWindow::appendGroups(const QList<PhotoGroup>& groups)
 {
-    m_groupListPanel->appendGroups(groups);
+    m_ui->groupListPanel->appendGroups(groups);
     if (m_pendingFocusPhoto && revealPhoto(*m_pendingFocusPhoto))
         m_pendingFocusPhoto.reset();
-    else if (!m_pendingFocusPhoto && m_groupListPanel->currentRow() < 0)
-        m_groupListPanel->selectGroup(0);
+    else if (!m_pendingFocusPhoto && m_ui->groupListPanel->currentRow() < 0)
+        m_ui->groupListPanel->selectGroup(0);
     updateDecisionSummary();
 }
 
@@ -612,14 +400,14 @@ void MainWindow::applySharpness(const QHash<qsizetype, double>& sharpnessByPhoto
 {
     for (auto entry = sharpnessByPhoto.cbegin(); entry != sharpnessByPhoto.cend(); ++entry)
         m_analysis.photos[entry.key()].sharpness = entry.value();
-    m_comparisonView->update();
+    m_ui->comparisonView->update();
 }
 
 void MainWindow::showProgress(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos)
 {
     const QString stepText = step == AnalysisStep::Grouping ? tr("comparing…") : tr("scoring sharpness…");
-    m_header->setStatus(tr("%1 photos · %2").arg(m_analysis.photos.size()).arg(stepText));
-    m_header->showAnalysisProgress(processedPhotos, totalPhotos);
+    m_ui->header->setStatus(tr("%1 photos · %2").arg(m_analysis.photos.size()).arg(stepText));
+    m_ui->header->showAnalysisProgress(processedPhotos, totalPhotos);
     if (step == AnalysisStep::Grouping && processedPhotos == totalPhotos)
         revealPendingFocus();
 }
@@ -628,25 +416,25 @@ void MainWindow::finishAnalysis(const FolderAnalysis& analysis, qint64 elapsedMi
 {
     m_analysis = analysis;
     revealPendingFocus();
-    m_comparisonView->update();
-    m_header->hideAnalysisProgress();
+    m_ui->comparisonView->update();
+    m_ui->header->hideAnalysisProgress();
     updateEmptyState();
 
     qsizetype groupedPhotos = 0;
     for (const PhotoGroup& group : std::as_const(m_analysis.groups))
         groupedPhotos += group.photoIndexes.size();
     const double elapsedSeconds = elapsedMilliseconds / 1000.0;
-    m_header->setStatus(tr("%1 photos · %2 groups (%3 photos) · analyzed in %4 s")
-                            .arg(m_analysis.photos.size())
-                            .arg(m_analysis.groups.size())
-                            .arg(groupedPhotos)
-                            .arg(elapsedSeconds, 0, 'f', 1));
+    m_ui->header->setStatus(tr("%1 photos · %2 groups (%3 photos) · analyzed in %4 s")
+                                .arg(m_analysis.photos.size())
+                                .arg(m_analysis.groups.size())
+                                .arg(groupedPhotos)
+                                .arg(elapsedSeconds, 0, 'f', 1));
 }
 
 void MainWindow::showGroup(int row)
 {
     m_images->cancelPendingRequests();
-    m_comparisonView->setGroup(m_groupListPanel->groupAtRow(row));
+    m_ui->comparisonView->setGroup(m_ui->groupListPanel->groupAtRow(row));
     prefetchNeighborGroups(row);
     updateEmptyState();
 }
@@ -654,8 +442,8 @@ void MainWindow::showGroup(int row)
 void MainWindow::prefetchNeighborGroups(int row)
 {
     for (const int offset : {1, 2, -1}) {
-        const PhotoGroup group = m_groupListPanel->groupAtRow(row + offset);
-        const ImageLevel level = m_comparisonView->levelForGroupSize(group.photoIndexes.size());
+        const PhotoGroup group = m_ui->groupListPanel->groupAtRow(row + offset);
+        const ImageLevel level = m_ui->comparisonView->levelForGroupSize(group.photoIndexes.size());
         for (const qsizetype photoIndex : group.photoIndexes)
             m_images->request(photoIndex, ImageLevel::Thumbnail, RequestPriority::Prefetch);
         for (const qsizetype photoIndex : group.photoIndexes)
@@ -665,18 +453,18 @@ void MainWindow::prefetchNeighborGroups(int row)
 
 void MainWindow::showViewMode(ComparisonView::ViewMode mode)
 {
-    m_viewModeActions[static_cast<int>(mode)]->setChecked(true);
+    m_ui->viewModeActions[static_cast<int>(mode)]->setChecked(true);
     updateActionAvailability();
 }
 
 void MainWindow::moveRejectedPhotosToTrash()
 {
     if (m_analysisRunner->isRunning()) {
-        m_toast->showMessage(tr("Wait for the analysis to finish"));
+        m_ui->toast->showMessage(tr("Wait for the analysis to finish"));
         return;
     }
-    const TrashPlan plan = TrashPlan::create(m_analysis.photos, m_groupListPanel->groups(), *m_session);
-    const std::optional<TrashReport> report = ApplyDecisionsFlow(m_analysis, *m_toast, this).run(plan);
+    const TrashPlan plan = TrashPlan::create(m_analysis.photos, m_ui->groupListPanel->groups(), *m_session);
+    const std::optional<TrashReport> report = ApplyDecisionsFlow(m_analysis, *m_ui->toast, this).run(plan);
     if (!report)
         return;
 
@@ -689,46 +477,47 @@ void MainWindow::moveRejectedPhotosToTrash()
 void MainWindow::showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count)
 {
     const QString summary = PhotoDescription::summary(m_analysis.photos[photoIndex]);
-    m_photoLabel->setText(QString("%1/%2 · %3").arg(position + 1).arg(count).arg(summary));
+    m_ui->photoLabel->setText(QString("%1/%2 · %3").arg(position + 1).arg(count).arg(summary));
 }
 
 void MainWindow::updateDecisionSummary()
 {
-    const QList<PhotoGroup>& groups = m_groupListPanel->groups();
+    const QList<PhotoGroup>& groups = m_ui->groupListPanel->groups();
     const auto doneGroups = std::count_if(groups.cbegin(), groups.cend(),
                                           [this](const PhotoGroup& group) { return m_session->isDone(group); });
-    m_groupListPanel->setGroupCounts(doneGroups, groups.size());
-    m_header->setGroupProgress(doneGroups, groups.size());
-    m_header->setDecisionCounts(m_session->count(Decision::Keep), m_session->count(Decision::Reject));
+    m_ui->groupListPanel->setGroupCounts(doneGroups, groups.size());
+    m_ui->header->setGroupProgress(doneGroups, groups.size());
+    m_ui->header->setDecisionCounts(m_session->count(Decision::Keep), m_session->count(Decision::Reject));
     updateEmptyState();
 }
 
 void MainWindow::updateEmptyState()
 {
     updateActionAvailability();
-    if (m_groupListPanel->rowCount() > 0) {
-        m_viewStack->setCurrentWidget(m_comparisonView);
+    if (m_ui->groupListPanel->rowCount() > 0) {
+        m_ui->viewStack->setCurrentWidget(m_ui->comparisonView);
         return;
     }
     showEmptyState();
-    m_viewStack->setCurrentWidget(m_emptyState);
+    m_ui->viewStack->setCurrentWidget(m_ui->emptyState);
 }
 
 void MainWindow::showEmptyState()
 {
     if (m_analysisRunner->isRunning())
-        m_emptyState->setContent(tr("Looking for similar photos…"), tr("Groups appear here as soon as they are found."));
+        m_ui->emptyState->setContent(tr("Looking for similar photos…"), tr("Groups appear here as soon as they are found."));
     else if (m_analysis.photos.isEmpty())
-        m_emptyState->setContent(tr("No photos in this folder"),
-                                 tr("Photo Duel reads the JPEG and PNG photos at the top level of the folder."), {m_openAction});
-    else if (m_groupListPanel->groups().isEmpty())
-        m_emptyState->setContent(tr("No similar photos found"),
-                                 tr("No two photos of this folder are close enough to be grouped. "
-                                    "Loosen the grouping settings to find more."),
-                                 {m_groupingSettingsAction});
-    else if (m_groupListPanel->filter() == GroupFilterModel::Filter::Done)
-        m_emptyState->setContent(tr("No group done yet"), tr("A group is done once each of its photos is kept or rejected."),
-                                 {m_showToDoAction});
+        m_ui->emptyState->setContent(tr("No photos in this folder"),
+                                     tr("Photo Duel reads the JPEG and PNG photos at the top level of the folder."),
+                                     {m_ui->openAction});
+    else if (m_ui->groupListPanel->groups().isEmpty())
+        m_ui->emptyState->setContent(tr("No similar photos found"),
+                                     tr("No two photos of this folder are close enough to be grouped. "
+                                        "Loosen the grouping settings to find more."),
+                                     {m_ui->groupingSettingsAction});
+    else if (m_ui->groupListPanel->filter() == GroupFilterModel::Filter::Done)
+        m_ui->emptyState->setContent(tr("No group done yet"), tr("A group is done once each of its photos is kept or rejected."),
+                                     {m_ui->showToDoAction});
     else
         showAllGroupsDoneState();
 }
@@ -737,12 +526,12 @@ void MainWindow::showAllGroupsDoneState()
 {
     const qsizetype rejected = m_session->count(Decision::Reject);
     if (rejected == 0) {
-        m_emptyState->setContent(tr("Every group is done"), tr("No photo is rejected, so nothing needs to be applied."),
-                                 {m_showAllAction});
+        m_ui->emptyState->setContent(tr("Every group is done"), tr("No photo is rejected, so nothing needs to be applied."),
+                                     {m_ui->showAllAction});
         return;
     }
-    m_emptyState->setContent(tr("Every group is done"),
-                             tr("Apply your decisions to move the %1 to the Recycle Bin.")
-                                 .arg(CountText::format(rejected, tr("rejected photo"), tr("rejected photos"))),
-                             {m_applyAction, m_showAllAction});
+    m_ui->emptyState->setContent(tr("Every group is done"),
+                                 tr("Apply your decisions to move the %1 to the Recycle Bin.")
+                                     .arg(CountText::format(rejected, tr("rejected photo"), tr("rejected photos"))),
+                                 {m_ui->applyAction, m_ui->showAllAction});
 }
