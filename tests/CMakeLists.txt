@@ -17,6 +17,7 @@ add_photo_duel_test(metadata PhotoMetadataReaderTest)
 
 add_photo_duel_test(analysis FolderScannerTest)
 add_photo_duel_test(analysis FolderAnalyzerTest)
+add_photo_duel_test(analysis AnalysisRunnerTest)
 add_photo_duel_test(analysis AnalysisCacheTest)
 
 add_photo_duel_test(imaging ColorHistogramTest)

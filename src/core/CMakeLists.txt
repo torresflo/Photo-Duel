@@ -1,6 +1,8 @@
 add_library(PhotoDuelCore STATIC
     analysis/AnalysisCache.cpp
     analysis/AnalysisCache.h
+    analysis/AnalysisRunner.cpp
+    analysis/AnalysisRunner.h
     analysis/FolderAnalyzer.cpp
     analysis/FolderAnalyzer.h
     analysis/FolderScanner.cpp

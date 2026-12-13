@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "analysis/AnalysisRunner.h"
 #include "culling/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
 #include "culling/DecisionCommand.h"
@@ -22,7 +23,6 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
-#include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -40,7 +40,6 @@
 #include <QStatusBar>
 #include <QUndoStack>
 #include <QVBoxLayout>
-#include <QtConcurrent>
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
@@ -52,6 +51,7 @@ MainWindow::MainWindow(QWidget* parent)
     m_coverThumbnails = new ThumbnailCache(QSize(128, 128), PhotoImageLoader::Source::PreferEmbedded, 64 * 1024 * 1024, this);
     m_images = new PhotoImageCache(imageCacheBytes, this);
     m_session = new CullingSession(this);
+    m_analysisRunner = new AnalysisRunner(this);
     m_undoStack = new QUndoStack(this);
     m_groupListModel = new GroupListModel(*m_coverThumbnails, *m_session, this);
     m_groupFilter = new GroupFilterModel(*m_groupListModel, *m_session, this);
@@ -61,18 +61,12 @@ MainWindow::MainWindow(QWidget* parent)
     createStatusBar();
     restoreSettings();
     showWelcome();
-    connect(&m_analysisWatcher, &QFutureWatcher<FolderAnalysis>::finished, this, &MainWindow::finishAnalysis);
+    connectAnalysisRunner();
     connect(m_session, &CullingSession::decisionsChanged, this, &MainWindow::updateDecisionSummary);
     connect(m_session, &CullingSession::saveFailed, this, [this] {
         const QString path = FolderDatabase::filePath(m_analysis.folderPath, DecisionStore::fileName);
         m_toast->showMessage(tr("Could not save decisions in %1").arg(QDir::toNativeSeparators(path)), 5000);
     });
-}
-
-MainWindow::~MainWindow()
-{
-    m_stopRequested = true;
-    m_analysisWatcher.waitForFinished();
 }
 
 void MainWindow::openFolder(const QString& folderPath)
@@ -85,10 +79,8 @@ void MainWindow::openFolder(const QString& folderPath)
     m_pages->setCurrentWidget(m_workspace);
     m_analysis.folderPath = folderPath;
     m_pendingFocusPhoto.reset();
-    const GroupingParameters parameters = m_parameters;
-    startAnalysis([folderPath, parameters](const AnalysisCallbacks& callbacks) {
-        return FolderAnalyzer(parameters).analyze(folderPath, callbacks);
-    });
+    m_analysisRunner->analyze(folderPath, m_parameters);
+    updateEmptyState();
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)
@@ -524,28 +516,23 @@ void MainWindow::setActionsEnabled(const QList<QAction*>& actions, bool enabled)
         action->setEnabled(enabled);
 }
 
-void MainWindow::startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis)
+void MainWindow::connectAnalysisRunner()
 {
-    m_stopRequested = false;
-    m_analysisStartMilliseconds = QDateTime::currentMSecsSinceEpoch();
-    const AnalysisCallbacks callbacks = createAnalysisCallbacks();
-    m_analysisWatcher.setFuture(QtConcurrent::run([analysis, callbacks] { return analysis(callbacks); }));
-    updateEmptyState();
+    connect(m_analysisRunner, &AnalysisRunner::photosRead, this, &MainWindow::showPhotos);
+    connect(m_analysisRunner, &AnalysisRunner::groupsFound, this, &MainWindow::appendGroups);
+    connect(m_analysisRunner, &AnalysisRunner::sharpnessScored, this, &MainWindow::applySharpness);
+    connect(m_analysisRunner, &AnalysisRunner::progressChanged, this, &MainWindow::showProgress);
+    connect(m_analysisRunner, &AnalysisRunner::finished, this, &MainWindow::finishAnalysis);
 }
 
 void MainWindow::stopAnalysis()
 {
-    // The analyzer checks the request between two batches, so this waits a fraction of a second at most.
-    m_stopRequested = true;
-    m_analysisWatcher.waitForFinished();
-    QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
-    const QFuture<FolderAnalysis> future = m_analysisWatcher.future();
-    if (!future.isValid() || future.result().folderPath != m_analysis.folderPath)
+    const std::optional<FolderAnalysis> stopped = m_analysisRunner->stop();
+    if (!stopped || stopped->folderPath != m_analysis.folderPath)
         return;
-    // Keep what the stopped analysis computed: its finished signal is dropped by the next setFuture.
-    const FolderAnalysis stopped = future.result();
-    m_analysis.photos = stopped.photos;
-    m_analysis.exactDuplicates = stopped.exactDuplicates;
+    // Keep what the stopped analysis computed: its finished signal is dropped by the next analysis.
+    m_analysis.photos = stopped->photos;
+    m_analysis.exactDuplicates = stopped->exactDuplicates;
 }
 
 void MainWindow::regroup(const GroupingParameters& parameters)
@@ -559,10 +546,8 @@ void MainWindow::regroup(const GroupingParameters& parameters)
     m_groupListModel->clearGroups();
     m_analysis.groups.clear();
     m_header->setStatus(tr("%1 photos · regrouping…").arg(m_analysis.photos.size()));
-    const FolderAnalysis current = m_analysis;
-    startAnalysis([current, parameters](const AnalysisCallbacks& callbacks) {
-        return FolderAnalyzer(parameters).regroup(current, callbacks);
-    });
+    m_analysisRunner->regroup(m_analysis, parameters);
+    updateEmptyState();
 }
 
 void MainWindow::revealPendingFocus()
@@ -645,28 +630,6 @@ void MainWindow::showAbout()
                            .arg(QApplication::applicationVersion(), qVersion(), repository));
 }
 
-AnalysisCallbacks MainWindow::createAnalysisCallbacks()
-{
-    // Callbacks run on the analysis thread: each one forwards its data to the GUI thread.
-    AnalysisCallbacks callbacks;
-    callbacks.photosRead = [this](const QList<PhotoRecord>& photos) {
-        QMetaObject::invokeMethod(this, [this, photos] { showPhotos(photos); }, Qt::QueuedConnection);
-    };
-    callbacks.groupsFound = [this](const QList<PhotoGroup>& groups) {
-        QMetaObject::invokeMethod(this, [this, groups] { appendGroups(groups); }, Qt::QueuedConnection);
-    };
-    callbacks.sharpnessScored = [this](const QHash<qsizetype, double>& sharpnessByPhoto) {
-        QMetaObject::invokeMethod(this, [this, sharpnessByPhoto] { applySharpness(sharpnessByPhoto); }, Qt::QueuedConnection);
-    };
-    callbacks.progressChanged = [this](AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos) {
-        QMetaObject::invokeMethod(
-            this, [this, step, processedPhotos, totalPhotos] { showProgress(step, processedPhotos, totalPhotos); },
-            Qt::QueuedConnection);
-    };
-    callbacks.isStopRequested = [this] { return m_stopRequested.load(); };
-    return callbacks;
-}
-
 void MainWindow::showPhotos(const QList<PhotoRecord>& photos)
 {
     m_analysis.photos = photos;
@@ -709,11 +672,9 @@ void MainWindow::showProgress(AnalysisStep step, qsizetype processedPhotos, qsiz
         revealPendingFocus();
 }
 
-void MainWindow::finishAnalysis()
+void MainWindow::finishAnalysis(const FolderAnalysis& analysis, qint64 elapsedMilliseconds)
 {
-    if (m_analysisWatcher.isRunning())
-        return;
-    m_analysis = m_analysisWatcher.result();
+    m_analysis = analysis;
     revealPendingFocus();
     m_groupView->update();
     m_header->hideAnalysisProgress();
@@ -722,7 +683,7 @@ void MainWindow::finishAnalysis()
     qsizetype groupedPhotos = 0;
     for (const PhotoGroup& group : std::as_const(m_analysis.groups))
         groupedPhotos += group.photoIndexes.size();
-    const double elapsedSeconds = (QDateTime::currentMSecsSinceEpoch() - m_analysisStartMilliseconds) / 1000.0;
+    const double elapsedSeconds = elapsedMilliseconds / 1000.0;
     m_header->setStatus(tr("%1 photos · %2 groups (%3 photos) · analyzed in %4 s")
                             .arg(m_analysis.photos.size())
                             .arg(m_analysis.groups.size())
@@ -944,7 +905,7 @@ void MainWindow::revealCommand(int commandIndex)
 
 void MainWindow::moveRejectedPhotosToTrash()
 {
-    if (m_analysisWatcher.isRunning()) {
+    if (m_analysisRunner->isRunning()) {
         m_toast->showMessage(tr("Wait for the analysis to finish"));
         return;
     }
@@ -1084,7 +1045,7 @@ void MainWindow::updateEmptyState()
 
 void MainWindow::showEmptyState()
 {
-    if (m_analysisWatcher.isRunning())
+    if (m_analysisRunner->isRunning())
         m_emptyState->setContent(tr("Looking for similar photos…"), tr("Groups appear here as soon as they are found."));
     else if (m_analysis.photos.isEmpty())
         m_emptyState->setContent(tr("No photos in this folder"),

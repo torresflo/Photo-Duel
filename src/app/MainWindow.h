@@ -9,12 +9,10 @@
 #include "trash/TrashPlan.h"
 #include "theme/Theme.h"
 
-#include <QFutureWatcher>
 #include <QHash>
 #include <QMainWindow>
 
-#include <atomic>
-
+class AnalysisRunner;
 class CullingSession;
 class EmptyStateView;
 class GroupListModel;
@@ -37,7 +35,6 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
-    ~MainWindow() override;
 
     void openFolder(const QString& folderPath);
 
@@ -52,6 +49,7 @@ private:
     ThumbnailCache* m_coverThumbnails = nullptr;
     PhotoImageCache* m_images = nullptr;
     CullingSession* m_session = nullptr;
+    AnalysisRunner* m_analysisRunner = nullptr;
     QUndoStack* m_undoStack = nullptr;
     GroupListModel* m_groupListModel = nullptr;
     GroupFilterModel* m_groupFilter = nullptr;
@@ -89,10 +87,7 @@ private:
     Toast* m_toast = nullptr;
     ShortcutHintBar* m_hintBar = nullptr;
     QLabel* m_photoLabel = nullptr;
-    QFutureWatcher<FolderAnalysis> m_analysisWatcher;
-    std::atomic_bool m_stopRequested = false;
     FolderAnalysis m_analysis;
-    qint64 m_analysisStartMilliseconds = 0;
     GroupingParameters m_parameters;
     std::optional<qsizetype> m_pendingFocusPhoto;
 
@@ -135,18 +130,17 @@ private:
     void showGroupingSettings();
     void showKeyboardShortcuts();
     void showAbout();
-    void startAnalysis(const std::function<FolderAnalysis(const AnalysisCallbacks&)>& analysis);
+    void connectAnalysisRunner();
     void stopAnalysis();
     void regroup(const GroupingParameters& parameters);
     void revealPendingFocus();
     bool revealPhoto(qsizetype photoIndex);
     void selectGroupNearPhoto(qsizetype photoIndex);
-    AnalysisCallbacks createAnalysisCallbacks();
     void showPhotos(const QList<PhotoRecord>& photos);
     void appendGroups(const QList<PhotoGroup>& groups);
     void applySharpness(const QHash<qsizetype, double>& sharpnessByPhoto);
     void showProgress(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos);
-    void finishAnalysis();
+    void finishAnalysis(const FolderAnalysis& analysis, qint64 elapsedMilliseconds);
 
     PhotoGroup groupAtRow(int row) const;
     int currentGroupNumber() const;
