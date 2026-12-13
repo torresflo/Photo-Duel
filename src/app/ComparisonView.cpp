@@ -2,12 +2,10 @@
 
 #include "culling/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
-#include "theme/Theme.h"
 #include "widgets/TileOverlayPainter.h"
 
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 
 #include <cmath>
 
@@ -414,20 +412,8 @@ void ComparisonView::startTransition()
 
 void ComparisonView::paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount)
 {
-    const Decision decision = m_session.decision(tile.photoIndex);
     paintImage(painter, tile, tileCount);
-    const QRect imageRect = visibleImageRect(tile);
-    if (decision == Decision::Reject && viewMode() == ViewMode::Grid) {
-        QColor fade = palette().color(QPalette::Window);
-        fade.setAlpha(rejectedFadeAlpha);
-        painter.fillRect(imageRect, fade);
-    }
-    if (decision == Decision::Keep)
-        paintKeptBorder(painter, imageRect);
-    if (tile.position == m_selection.currentPosition() && viewMode() != ViewMode::Single)
-        paintSelection(painter, imageRect);
-    if (m_showsOverlays)
-        TileOverlayPainter(painter).paint(imageRect, overlay(tile, decision));
+    TileOverlayPainter(painter, palette()).paint(visibleImageRect(tile), overlay(tile));
 }
 
 QRect ComparisonView::visibleImageRect(const Tile& tile) const
@@ -436,35 +422,16 @@ QRect ComparisonView::visibleImageRect(const Tile& tile) const
     return (display & QRectF(tile.bounds)).toRect();
 }
 
-void ComparisonView::paintSelection(QPainter& painter, const QRect& imageRect) const
-{
-    const double outset = selectionGap + selectionWidth / 2.0;
-    paintOutline(painter, QRectF(imageRect).adjusted(-outset, -outset, outset, outset), palette().color(QPalette::Highlight),
-                 selectionWidth);
-}
-
-void ComparisonView::paintKeptBorder(QPainter& painter, const QRect& imageRect) const
-{
-    const double inset = keptBorderWidth / 2.0;
-    paintOutline(painter, QRectF(imageRect).adjusted(inset, inset, -inset, -inset), Theme::keepColor(), keptBorderWidth);
-}
-
-void ComparisonView::paintOutline(QPainter& painter, const QRectF& rect, const QColor& color, double width) const
-{
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(color, width));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(rect, outlineRadius, outlineRadius);
-    painter.restore();
-}
-
-TileOverlay ComparisonView::overlay(const Tile& tile, Decision decision) const
+TileOverlay ComparisonView::overlay(const Tile& tile) const
 {
     const QList<qsizetype>& photoIndexes = m_selection.photoIndexes();
     const PhotoRecord& photo = m_photos[tile.photoIndex];
     const PhotoRecord& first = m_photos[photoIndexes.first()];
+    const Decision decision = m_session.decision(tile.photoIndex);
     TileOverlay overlay;
+    overlay.isSelected = tile.position == m_selection.currentPosition() && viewMode() != ViewMode::Single;
+    overlay.isFaded = decision == Decision::Reject && viewMode() == ViewMode::Grid;
+    overlay.showsLabels = m_showsOverlays;
     overlay.photoNumber = static_cast<int>(tile.position) + 1;
     overlay.isSuggested = BestPhotoPicker::bestPhoto(m_photos, photoIndexes) == tile.photoIndex;
     overlay.isLocked = viewMode() == ViewMode::Duel && tile.position == m_selection.championPosition();

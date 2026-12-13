@@ -4,14 +4,58 @@
 #include "widgets/ChipPainter.h"
 
 #include <QPainter>
+#include <QPalette>
 #include <QPainterPath>
 
-TileOverlayPainter::TileOverlayPainter(QPainter& painter)
+TileOverlayPainter::TileOverlayPainter(QPainter& painter, const QPalette& palette)
     : m_painter(painter)
+    , m_palette(palette)
 {
 }
 
 void TileOverlayPainter::paint(const QRect& imageRect, const TileOverlay& overlay)
+{
+    if (overlay.isFaded)
+        paintFade(imageRect);
+    if (overlay.decision == Decision::Keep)
+        paintKeptBorder(imageRect);
+    if (overlay.isSelected)
+        paintSelection(imageRect);
+    if (overlay.showsLabels)
+        paintLabels(imageRect, overlay);
+}
+
+void TileOverlayPainter::paintFade(const QRect& imageRect)
+{
+    QColor fade = m_palette.color(QPalette::Window);
+    fade.setAlpha(fadeAlpha);
+    m_painter.fillRect(imageRect, fade);
+}
+
+void TileOverlayPainter::paintKeptBorder(const QRect& imageRect)
+{
+    const double inset = keptBorderWidth / 2.0;
+    paintOutline(QRectF(imageRect).adjusted(inset, inset, -inset, -inset), Theme::keepColor(), keptBorderWidth);
+}
+
+void TileOverlayPainter::paintSelection(const QRect& imageRect)
+{
+    const double outset = selectionGap + selectionWidth / 2.0;
+    paintOutline(QRectF(imageRect).adjusted(-outset, -outset, outset, outset), m_palette.color(QPalette::Highlight),
+                 selectionWidth);
+}
+
+void TileOverlayPainter::paintOutline(const QRectF& rect, const QColor& color, double width)
+{
+    m_painter.save();
+    m_painter.setRenderHint(QPainter::Antialiasing);
+    m_painter.setPen(QPen(color, width));
+    m_painter.setBrush(Qt::NoBrush);
+    m_painter.drawRoundedRect(rect, outlineRadius, outlineRadius);
+    m_painter.restore();
+}
+
+void TileOverlayPainter::paintLabels(const QRect& imageRect, const TileOverlay& overlay)
 {
     const QFont baseFont = m_painter.font();
     m_painter.save();

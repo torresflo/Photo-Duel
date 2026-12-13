@@ -77,11 +77,6 @@ private:
     static constexpr double wheelZoomStep = 1.25;
     static constexpr double defaultAspectRatio = 4.0 / 3.0;
     static constexpr qsizetype duelTileCount = 2;
-    static constexpr int rejectedFadeAlpha = 160;
-    static constexpr int selectionWidth = 3;
-    static constexpr int selectionGap = 2;
-    static constexpr int keptBorderWidth = 5;
-    static constexpr double outlineRadius = 4.0;
     static constexpr int decisionAnimationMilliseconds = 100;
     static constexpr int transitionMilliseconds = 80;
     static constexpr double decisionPopScale = 0.4;
@@ -124,10 +119,7 @@ private:
     void paintTile(QPainter& painter, const Tile& tile, qsizetype tileCount);
     void paintImage(QPainter& painter, const Tile& tile, qsizetype tileCount);
     QRect visibleImageRect(const Tile& tile) const;
-    void paintSelection(QPainter& painter, const QRect& imageRect) const;
-    void paintKeptBorder(QPainter& painter, const QRect& imageRect) const;
-    void paintOutline(QPainter& painter, const QRectF& rect, const QColor& color, double width) const;
-    TileOverlay overlay(const Tile& tile, Decision decision) const;
+    TileOverlay overlay(const Tile& tile) const;
     double decisionScale(qsizetype photoIndex) const;
     std::optional<int> zoomPercent(const Tile& tile) const;
     void paintTransition(QPainter& painter) const;
