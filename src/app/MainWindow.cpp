@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include "ApplyDecisionsFlow.h"
+#include "CountText.h"
 #include "analysis/AnalysisRunner.h"
 #include "culling/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
@@ -10,7 +12,7 @@
 #include "dialogs/GroupingDialog.h"
 #include "grouping/GroupingSettings.h"
 #include "loading/PhotoImageCache.h"
-#include "trash/RecycleBin.h"
+#include "trash/TrashPlan.h"
 #include "dialogs/ShortcutDialog.h"
 #include "loading/ThumbnailCache.h"
 #include "widgets/EmptyStateView.h"
@@ -32,8 +34,6 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
-#include <QProgressDialog>
-#include <QPushButton>
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -841,7 +841,7 @@ void MainWindow::keepOnlyPhoto(qsizetype position)
     m_toast->showMessage(tr("Group %1: photo %2 kept, %3 rejected")
                              .arg(currentGroupNumber())
                              .arg(position + 1)
-                             .arg(countText(photoIndexes.size() - 1, tr("other"), tr("others"))));
+                             .arg(CountText::format(photoIndexes.size() - 1, tr("other"), tr("others"))));
     advanceToNextGroup();
 }
 
@@ -865,7 +865,7 @@ void MainWindow::decideUndecidedPhotos(Decision decision)
             decisions.insert(photoIndex, decision);
     }
     applyDecisions(decisions, decision == Decision::Keep ? tr("Keep Undecided") : tr("Reject Undecided"));
-    const QString photos = countText(decisions.size(), tr("undecided photo"), tr("undecided photos"));
+    const QString photos = CountText::format(decisions.size(), tr("undecided photo"), tr("undecided photos"));
     m_toast->showMessage(tr("Group %1: %2 %3")
                              .arg(currentGroupNumber())
                              .arg(photos, decision == Decision::Keep ? tr("kept") : tr("rejected")));
@@ -910,99 +910,22 @@ void MainWindow::moveRejectedPhotosToTrash()
         return;
     }
     const TrashPlan plan = TrashPlan::create(m_analysis.photos, m_groupListModel->groups(), *m_session);
-    if (plan.photoIndexes.isEmpty()) {
-        m_toast->showMessage(tr("No rejected photos"));
-        return;
-    }
-    if (!RecycleBin::isAvailable(m_analysis.folderPath)) {
-        QMessageBox::warning(this, tr("Recycle Bin"),
-                             tr("This folder is on a drive without Recycle Bin (network or removable drive). "
-                                "Photo Duel never deletes files permanently, so nothing was moved."));
-        return;
-    }
-    if (!confirmTrash(plan))
+    const std::optional<TrashReport> report = ApplyDecisionsFlow(m_analysis, *m_toast, this).run(plan);
+    if (!report)
         return;
 
-    const TrashReport report = runTrash(plan);
     m_undoStack->clear();
     QHash<qsizetype, Decision> forgotten;
-    for (const qsizetype photoIndex : report.movedPhotoIndexes)
+    for (const qsizetype photoIndex : report->movedPhotoIndexes)
         forgotten.insert(photoIndex, Decision::Undecided);
     m_session->setDecisions(forgotten);
-    reportTrash(report);
-    if (!report.movedPhotoIndexes.isEmpty())
+    if (!report->movedPhotoIndexes.isEmpty())
         openFolder(m_analysis.folderPath);
-}
-
-bool MainWindow::confirmTrash(const TrashPlan& plan)
-{
-    QMessageBox box(QMessageBox::Question, tr("Apply Decisions"),
-                    tr("Move %1 (%2) to the Recycle Bin?")
-                        .arg(countText(plan.photoIndexes.size(), tr("rejected photo"), tr("rejected photos")),
-                             QLocale().formattedDataSize(plan.totalBytes)),
-                    QMessageBox::Cancel, this);
-    QPushButton* moveButton = box.addButton(tr("Move to Recycle Bin"), QMessageBox::AcceptRole);
-    box.setDefaultButton(moveButton);
-
-    QString information = tr("The other %1 of the folder are not touched. Moved photos can be restored from the Recycle Bin.")
-                              .arg(countText(plan.untouchedPhotoCount, tr("photo"), tr("photos")));
-    if (plan.fullyRejectedGroupCount > 0)
-        information += "\n\n" + tr("Warning: every photo is rejected in %1.")
-                                     .arg(countText(plan.fullyRejectedGroupCount, tr("group"), tr("groups")));
-    box.setInformativeText(information);
-    QStringList fileNames;
-    for (const qsizetype photoIndex : plan.photoIndexes)
-        fileNames.append(fileName(photoIndex));
-    box.setDetailedText(fileNames.join("\n"));
-    box.exec();
-    return box.clickedButton() == moveButton;
-}
-
-TrashReport MainWindow::runTrash(const TrashPlan& plan)
-{
-    QProgressDialog progress(tr("Moving rejected photos to the Recycle Bin…"), tr("Stop"), 0,
-                             static_cast<int>(plan.photoIndexes.size()), this);
-    progress.setWindowModality(Qt::WindowModal);
-    progress.setMinimumDuration(300);
-    const TrashOperation operation(&RecycleBin::moveToTrash);
-    return operation.run(m_analysis.photos, plan.photoIndexes, [&progress](qsizetype processed, qsizetype) {
-        progress.setValue(static_cast<int>(processed));
-        return !progress.wasCanceled();
-    });
-}
-
-void MainWindow::reportTrash(const TrashReport& report)
-{
-    QString moved = tr("%1 (%2) moved to the Recycle Bin")
-                        .arg(countText(report.movedPhotoIndexes.size(), tr("photo"), tr("photos")),
-                             QLocale().formattedDataSize(report.movedBytes));
-    if (report.stopped)
-        moved += tr(", stopped before the end");
-    if (report.failures.isEmpty()) {
-        m_toast->showMessage(moved, 6000);
-        return;
-    }
-    QMessageBox box(QMessageBox::Warning, tr("Recycle Bin"),
-                    tr("%1 could not be moved to the Recycle Bin.")
-                        .arg(countText(report.failures.size(), tr("photo"), tr("photos"))),
-                    QMessageBox::Ok, this);
-    const QString stayRejected = tr("Photos that could not be moved stay rejected.");
-    box.setInformativeText(report.movedPhotoIndexes.isEmpty() ? stayRejected : moved + ". " + stayRejected);
-    QStringList lines;
-    for (const TrashFailure& failure : report.failures)
-        lines.append(QString("%1: %2").arg(fileName(failure.photoIndex), failure.reason));
-    box.setDetailedText(lines.join("\n"));
-    box.exec();
 }
 
 QString MainWindow::fileName(qsizetype photoIndex) const
 {
     return QFileInfo(m_analysis.photos[photoIndex].file.path).fileName();
-}
-
-QString MainWindow::countText(qsizetype count, const QString& singular, const QString& plural)
-{
-    return QString("%1 %2").arg(count).arg(count == 1 ? singular : plural);
 }
 
 void MainWindow::showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count)
@@ -1072,7 +995,7 @@ void MainWindow::showAllGroupsDoneState()
     }
     m_emptyState->setContent(tr("Every group is done"),
                              tr("Apply your decisions to move the %1 to the Recycle Bin.")
-                                 .arg(countText(rejected, tr("rejected photo"), tr("rejected photos"))),
+                                 .arg(CountText::format(rejected, tr("rejected photo"), tr("rejected photos"))),
                              {m_applyAction, m_showAllAction});
 }
 

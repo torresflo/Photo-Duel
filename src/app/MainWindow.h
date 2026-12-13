@@ -5,8 +5,6 @@
 #include "GroupView.h"
 #include "models/GroupFilterModel.h"
 #include "grouping/GroupingParameters.h"
-#include "trash/TrashOperation.h"
-#include "trash/TrashPlan.h"
 #include "theme/Theme.h"
 
 #include <QHash>
@@ -167,11 +165,7 @@ private:
     void revealCommand(int commandIndex);
 
     void moveRejectedPhotosToTrash();
-    bool confirmTrash(const TrashPlan& plan);
-    TrashReport runTrash(const TrashPlan& plan);
-    void reportTrash(const TrashReport& report);
     QString fileName(qsizetype photoIndex) const;
-    static QString countText(qsizetype count, const QString& singular, const QString& plural);
 
     void showPhotoInformation(qsizetype photoIndex, qsizetype position, qsizetype count);
     void updateDecisionSummary();

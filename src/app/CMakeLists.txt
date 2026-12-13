@@ -1,4 +1,8 @@
 qt_add_executable(PhotoDuel WIN32
+    ApplyDecisionsFlow.cpp
+    ApplyDecisionsFlow.h
+    CountText.cpp
+    CountText.h
     GroupView.cpp
     GroupView.h
     main.cpp
