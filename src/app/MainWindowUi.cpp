@@ -1,5 +1,6 @@
 #include "MainWindowUi.h"
 
+#include "filemanager/FileManager.h"
 #include "theme/Theme.h"
 #include "views/ComparisonView.h"
 #include "views/GroupListPanel.h"
@@ -44,11 +45,11 @@ void MainWindowUi::createFileMenu()
 {
     QMenu* fileMenu = m_window.menuBar()->addMenu(tr("&File"));
     openAction = addShortcutAction(*fileMenu, tr("&Open Folder…"), {QKeySequence::Open});
-    showInExplorerAction = addShortcutAction(*fileMenu, tr("&Show in Explorer"), {Qt::CTRL | Qt::Key_R});
+    showInFileManagerAction = addShortcutAction(*fileMenu, tr("&Show in %1").arg(FileManager::name()), {Qt::CTRL | Qt::Key_R});
     applyAction = addShortcutAction(*fileMenu, tr("&Apply Decisions…"), {Qt::CTRL | Qt::Key_Return, Qt::CTRL | Qt::Key_Enter});
     fileMenu->addSeparator();
     quitAction = addShortcutAction(*fileMenu, tr("&Quit"), {Qt::CTRL | Qt::Key_Q});
-    groupActions.append(showInExplorerAction);
+    groupActions.append(showInFileManagerAction);
 
     reopenAction = new QAction(&m_window);
 }

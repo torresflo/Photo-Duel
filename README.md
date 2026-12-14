@@ -24,6 +24,7 @@
 * [Introduction](#introduction)
   * [Grouping rules](#grouping-rules)
 * [Getting Started](#getting-started)
+  * [Installing](#installing)
   * [Building from source](#building-from-source)
 * [Usage](#usage)
   * [Culling a folder](#culling-a-folder)
@@ -36,7 +37,7 @@
 
 **Photo Duel** is an app for sorting out the bursts and near-identical shots that pile up after a trip or a photo session.
 Open a folder: similar photos are grouped together, each one gets a sharpness score, and the sharpest is suggested with a ★.
-You keep or reject photos from the keyboard, then move the rejected ones to the Recycle Bin in one go.
+You keep or reject photos from the keyboard, then move the rejected ones to the Recycle Bin (Windows) or the Trash (Linux) in one go.
 
 ![Main window during a duel](docs/screenshots/1.png)
 
@@ -57,19 +58,30 @@ Two photos end up in the same group when they pass every enabled rule. Each rule
 
 ## Getting Started
 
+### Installing
+
+Download the package for your system from the [latest release](https://github.com/torresflo/Photo-Duel/releases/latest):
+
+- **Windows**: unzip `PhotoDuel-<version>-win64.zip` anywhere and run `PhotoDuel.exe`.
+- **Linux**: make `PhotoDuel-<version>-x86_64.AppImage` executable (`chmod +x`) and run it. It runs on distributions from 2022 on (glibc 2.35), such as Ubuntu 22.04, Debian 12 or Fedora 36.
+
 ### Building from source
 
-You need [Qt](https://www.qt.io/download-qt-installer) 6.8 or later (Core, Gui, Sql, Widgets, Concurrent, Test), CMake 3.25+ and a C++20 compiler. Clone the repo (`git clone https://github.com/torresflo/Photo-Duel.git`), then:
+You need [Qt](https://www.qt.io/download-qt-installer) 6.8 or later (Core, Gui, Sql, Widgets, Concurrent, Test, and DBus on Linux), CMake 3.25+ and a C++20 compiler. Clone the repo (`git clone https://github.com/torresflo/Photo-Duel.git`).
+
+Then, on Windows:
 
 ```bash
-cmake --preset release
-cmake --build --preset release
+cmake --preset windows-release
+cmake --build --preset windows-release
 ```
 
-The app is built as `build/release/src/app/PhotoDuel.exe`.
+The app is built as `build/windows-release/src/app/PhotoDuel.exe`.
+
+On Linux, use the `linux-release` preset instead; the app is built as `build/linux-release/src/app/PhotoDuel`.
 
 > [!NOTE]
-> The presets expect the MinGW kit of Qt 6.11.1 in `C:/Qt`. Edit the paths in `CMakePresets.json` if yours lives elsewhere.
+> The Windows presets expect the MinGW kit of Qt 6.11.1 in `C:/Qt`; edit the paths in `CMakePresets.json` if yours lives elsewhere. The Linux presets read the Qt folder from `QT_ROOT_DIR`, such as `~/Qt/6.11.1/gcc_64`.
 
 ## Usage
 
@@ -93,7 +105,7 @@ The app is built as `build/release/src/app/PhotoDuel.exe`.
 | Hold `B` | Blink to spot differences: swap the current photo with the next one (with the locked one in duel) |
 | `Z` | Actual size / fit |
 | `H` | Hide the photo overlays |
-| `Ctrl+R` | Show the current photo in Explorer |
+| `Ctrl+R` | Show the current photo in Explorer / File manager |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `F11` | Fullscreen |
 | `?` | Show every shortcut |
@@ -112,10 +124,10 @@ Keep going until a single photo is left standing.
 
 ### Applying decisions
 
-Nothing is deleted while you sort. Press `Ctrl+Enter` to move every rejected photo to the **Recycle Bin**, from which they can be restored.
+Nothing is deleted while you sort. Press `Ctrl+Enter` to move every rejected photo to the **Recycle Bin** on Windows, or the **Trash** on Linux, from which they can be restored.
 
 > [!IMPORTANT]
-> Folders on network or removable drives have no Recycle Bin, so Photo Duel will not move photos from them.
+> On Windows, folders on network or removable drives have no Recycle Bin, so Photo Duel will not move photos from them. On Linux, photos on another drive go to that drive's own trash folder (`.Trash-<user id>` at its root), as with the file manager; a photo that cannot be trashed is left in place.
 
 Photo Duel writes nothing next to your photos except one `.photoduel/` subfolder:
 
@@ -125,24 +137,25 @@ Photo Duel writes nothing next to your photos except one `.photoduel/` subfolder
 ## Development
 
 ```bash
-cmake --preset debug
-cmake --build --preset debug
-ctest --preset debug     # one Qt Test suite per core class
+cmake --preset windows-debug             # or linux-debug
+cmake --build --preset windows-debug
+ctest --preset windows-debug             # one Qt Test suite per core class
 ```
 
-To build the portable release package:
+To build the release package:
 
 ```bash
-cmake --workflow --preset package   # configure, build, test, then zip
+cmake --workflow --preset windows-package   # configure, build, test, then zip
+cmake --workflow --preset linux-package     # configure, build, test, then make the AppImage
 ```
 
-It writes `build/release/package/PhotoDuel-<version>-win64.zip`, with the app, the Qt libraries it needs and the license notices. The version comes from `project()` in `CMakeLists.txt`.
+They write `build/windows-release/package/PhotoDuel-<version>-win64.zip` and `build/linux-release/package/PhotoDuel-<version>-x86_64.AppImage`, with the app, the Qt libraries it needs and the license notices. The version comes from `project()` in `CMakeLists.txt`. The AppImage needs CMake 4.2+, with [appimagetool](https://github.com/AppImage/appimagetool) and `patchelf` in the `PATH`.
 
 `PhotoDuelInspect <folder>` is a command-line tool that analyzes a folder and prints grouping statistics, useful for tuning the rules. Run it with `--help` for its options.
 
 ### Releasing
 
-Every push and pull request is built, tested and packaged by GitHub Actions, unless it only changes Markdown files or `docs/`; the ZIP is attached to the run. To publish a release:
+Every push and pull request is built, tested and packaged on Windows and Linux by GitHub Actions, unless it only changes Markdown files or `docs/`; the ZIP and the AppImage are attached to the run. To publish a release:
 
 1. Set the new version in `project()` of `CMakeLists.txt` and commit.
 2. Tag that commit and push the tag:
@@ -152,7 +165,7 @@ Every push and pull request is built, tested and packaged by GitHub Actions, unl
    git push origin v1.1.0
    ```
 
-The workflow then publishes a GitHub release with the ZIP and notes generated from the commits since the previous release. It fails if the tag does not match the version in `CMakeLists.txt`. A tag with a suffix, such as `v1.1.0-rc1`, publishes a pre-release of version 1.1.0.
+The workflow then publishes a GitHub release with the ZIP, the AppImage and notes generated from the commits since the previous release. It fails if the tag does not match the version in `CMakeLists.txt`. A tag with a suffix, such as `v1.1.0-rc1`, publishes a pre-release of version 1.1.0.
 
 ## Contributing
 

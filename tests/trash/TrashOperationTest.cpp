@@ -1,4 +1,4 @@
-#include "trash/RecycleBin.h"
+#include "trash/SystemTrash.h"
 #include "trash/TrashOperation.h"
 
 #include <QTemporaryDir>
@@ -76,16 +76,16 @@ private slots:
         QCOMPARE(last, 2);
     }
 
-    void recycleBinAvailableOnLocalDrive()
+    void systemTrashAvailableOnLocalDrive()
     {
         QTemporaryDir directory;
-        QVERIFY(RecycleBin::isAvailable(directory.path()));
+        QVERIFY(SystemTrash::isAvailable(directory.path()));
     }
 
-    void recycleBinReportsMissingFile()
+    void systemTrashReportsMissingFile()
     {
         QTemporaryDir directory;
-        const std::optional<QString> error = RecycleBin::moveToTrash(directory.filePath("missing.jpg"));
+        const std::optional<QString> error = SystemTrash::moveToTrash(directory.filePath("missing.jpg"));
         QVERIFY(error.has_value());
         QVERIFY(!error->contains("0x"));
     }

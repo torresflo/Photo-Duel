@@ -68,7 +68,7 @@ private:
     void reopenLastFolder();
     void chooseFolder();
     QString droppedFolder(const QDropEvent& event) const;
-    void showCurrentPhotoInExplorer();
+    void showCurrentPhotoInFileManager();
     void showGroupingSettings();
     void showKeyboardShortcuts();
     void showAbout();

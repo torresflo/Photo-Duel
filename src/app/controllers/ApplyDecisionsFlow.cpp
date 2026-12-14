@@ -1,7 +1,7 @@
 #include "controllers/ApplyDecisionsFlow.h"
 
 #include "CountText.h"
-#include "trash/RecycleBin.h"
+#include "trash/SystemTrash.h"
 #include "widgets/Toast.h"
 
 #include <QLocale>
@@ -22,10 +22,11 @@ std::optional<TrashReport> ApplyDecisionsFlow::run(const TrashPlan& plan) const
         m_toast.showMessage(tr("No rejected photos"));
         return std::nullopt;
     }
-    if (!RecycleBin::isAvailable(m_analysis.folderPath)) {
-        QMessageBox::warning(m_parent, tr("Recycle Bin"),
-                             tr("This folder is on a drive without Recycle Bin (network or removable drive). "
-                                "Photo Duel never deletes files permanently, so nothing was moved."));
+    if (!SystemTrash::isAvailable(m_analysis.folderPath)) {
+        QMessageBox::warning(m_parent, SystemTrash::name(),
+                             tr("This folder is on a drive without %1 (network or removable drive). "
+                                "Photo Duel never deletes files permanently, so nothing was moved.")
+                                 .arg(SystemTrash::name()));
         return std::nullopt;
     }
     if (!confirm(plan))
@@ -38,15 +39,15 @@ std::optional<TrashReport> ApplyDecisionsFlow::run(const TrashPlan& plan) const
 bool ApplyDecisionsFlow::confirm(const TrashPlan& plan) const
 {
     QMessageBox box(QMessageBox::Question, tr("Apply Decisions"),
-                    tr("Move %1 (%2) to the Recycle Bin?")
+                    tr("Move %1 (%2) to the %3?")
                         .arg(CountText::format(plan.photoIndexes.size(), tr("rejected photo"), tr("rejected photos")),
-                             QLocale().formattedDataSize(plan.totalBytes)),
+                             QLocale().formattedDataSize(plan.totalBytes), SystemTrash::name()),
                     QMessageBox::Cancel, m_parent);
-    QPushButton* moveButton = box.addButton(tr("Move to Recycle Bin"), QMessageBox::AcceptRole);
+    QPushButton* moveButton = box.addButton(tr("Move to %1").arg(SystemTrash::name()), QMessageBox::AcceptRole);
     box.setDefaultButton(moveButton);
 
-    QString information = tr("The other %1 of the folder are not touched. Moved photos can be restored from the Recycle Bin.")
-                              .arg(CountText::format(plan.untouchedPhotoCount, tr("photo"), tr("photos")));
+    QString information = tr("The other %1 of the folder are not touched. Moved photos can be restored from the %2.")
+                              .arg(CountText::format(plan.untouchedPhotoCount, tr("photo"), tr("photos")), SystemTrash::name());
     if (plan.fullyRejectedGroupCount > 0)
         information += "\n\n" + tr("Warning: every photo is rejected in %1.")
                                      .arg(CountText::format(plan.fullyRejectedGroupCount, tr("group"), tr("groups")));
@@ -61,11 +62,11 @@ bool ApplyDecisionsFlow::confirm(const TrashPlan& plan) const
 
 TrashReport ApplyDecisionsFlow::moveToTrash(const TrashPlan& plan) const
 {
-    QProgressDialog progress(tr("Moving rejected photos to the Recycle Bin…"), tr("Stop"), 0,
+    QProgressDialog progress(tr("Moving rejected photos to the %1…").arg(SystemTrash::name()), tr("Stop"), 0,
                              static_cast<int>(plan.photoIndexes.size()), m_parent);
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(300);
-    const TrashOperation operation(&RecycleBin::moveToTrash);
+    const TrashOperation operation(&SystemTrash::moveToTrash);
     return operation.run(m_analysis.photos, plan.photoIndexes, [&progress](qsizetype processed, qsizetype) {
         progress.setValue(static_cast<int>(processed));
         return !progress.wasCanceled();
@@ -74,18 +75,18 @@ TrashReport ApplyDecisionsFlow::moveToTrash(const TrashPlan& plan) const
 
 void ApplyDecisionsFlow::showReport(const TrashReport& report) const
 {
-    QString moved = tr("%1 (%2) moved to the Recycle Bin")
+    QString moved = tr("%1 (%2) moved to the %3")
                         .arg(CountText::format(report.movedPhotoIndexes.size(), tr("photo"), tr("photos")),
-                             QLocale().formattedDataSize(report.movedBytes));
+                             QLocale().formattedDataSize(report.movedBytes), SystemTrash::name());
     if (report.stopped)
         moved += tr(", stopped before the end");
     if (report.failures.isEmpty()) {
         m_toast.showMessage(moved, 6000);
         return;
     }
-    QMessageBox box(QMessageBox::Warning, tr("Recycle Bin"),
-                    tr("%1 could not be moved to the Recycle Bin.")
-                        .arg(CountText::format(report.failures.size(), tr("photo"), tr("photos"))),
+    QMessageBox box(QMessageBox::Warning, SystemTrash::name(),
+                    tr("%1 could not be moved to the %2.")
+                        .arg(CountText::format(report.failures.size(), tr("photo"), tr("photos")), SystemTrash::name()),
                     QMessageBox::Ok, m_parent);
     const QString stayRejected = tr("Photos that could not be moved stay rejected.");
     box.setInformativeText(report.movedPhotoIndexes.isEmpty() ? stayRejected : moved + ". " + stayRejected);

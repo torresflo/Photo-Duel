@@ -62,13 +62,19 @@ add_library(PhotoDuelCore STATIC
     metadata/TiffByteReader.h
     storage/FolderDatabase.cpp
     storage/FolderDatabase.h
-    trash/RecycleBin.cpp
-    trash/RecycleBin.h
+    trash/SystemTrash.cpp
+    trash/SystemTrash.h
     trash/TrashOperation.cpp
     trash/TrashOperation.h
     trash/TrashPlan.cpp
     trash/TrashPlan.h
 )
+
+if(WIN32)
+    target_sources(PhotoDuelCore PRIVATE trash/SystemTrashWindows.cpp)
+else()
+    target_sources(PhotoDuelCore PRIVATE trash/SystemTrashUnix.cpp)
+endif()
 
 target_include_directories(PhotoDuelCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(PhotoDuelCore PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Sql)

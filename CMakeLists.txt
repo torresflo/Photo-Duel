@@ -11,10 +11,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Portable layout: the executable sits at the package root, next to the Qt libraries.
-set(CMAKE_INSTALL_BINDIR ".")
+set(PHOTO_DUEL_APPLICATION_ID io.github.torresflo.PhotoDuel)
+
+if(WIN32)
+    # Portable layout: the executable sits at the package root, next to the Qt libraries.
+    set(CMAKE_INSTALL_BINDIR ".")
+endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Sql Widgets Concurrent Test)
+if(NOT WIN32)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+endif()
 qt_standard_project_setup()
 
 enable_testing()

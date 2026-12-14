@@ -24,7 +24,7 @@ Theme::Mode Theme::mode() const
 void Theme::setMode(Mode mode)
 {
     m_mode = mode;
-    // Also drives the native title bar; Unknown follows the Windows setting.
+    // Also drives the native title bar; Unknown follows the system setting.
     const Qt::ColorScheme requested = mode == Mode::Light  ? Qt::ColorScheme::Light
                                       : mode == Mode::Dark ? Qt::ColorScheme::Dark
                                                            : Qt::ColorScheme::Unknown;

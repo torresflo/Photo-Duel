@@ -2,10 +2,11 @@
     "version": 6,
     "configurePresets": [
         {
-            "name": "mingw-base",
+            "name": "windows-base",
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
             "cacheVariables": {
                 "CMAKE_PREFIX_PATH": "C:/Qt/6.11.1/mingw_64",
                 "CMAKE_CXX_COMPILER": "C:/Qt/Tools/mingw1310_64/bin/g++.exe",
@@ -17,46 +18,81 @@
             }
         },
         {
-            "name": "debug",
-            "displayName": "MinGW Debug",
-            "inherits": "mingw-base",
+            "name": "windows-debug",
+            "displayName": "Windows MinGW Debug",
+            "inherits": "windows-base",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
         },
         {
-            "name": "release",
-            "displayName": "MinGW Release",
-            "inherits": "mingw-base",
+            "name": "windows-release",
+            "displayName": "Windows MinGW Release",
+            "inherits": "windows-base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "linux-base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+            "cacheVariables": {
+                "CMAKE_PREFIX_PATH": "$env{QT_ROOT_DIR}",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+            }
+        },
+        {
+            "name": "linux-debug",
+            "displayName": "Linux GCC Debug",
+            "inherits": "linux-base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+        },
+        {
+            "name": "linux-release",
+            "displayName": "Linux GCC Release",
+            "inherits": "linux-base",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
         }
     ],
     "buildPresets": [
-        { "name": "debug", "configurePreset": "debug" },
-        { "name": "release", "configurePreset": "release" }
+        { "name": "windows-debug", "configurePreset": "windows-debug" },
+        { "name": "windows-release", "configurePreset": "windows-release" },
+        { "name": "linux-debug", "configurePreset": "linux-debug" },
+        { "name": "linux-release", "configurePreset": "linux-release" }
     ],
     "testPresets": [
         {
-            "name": "debug",
-            "configurePreset": "debug",
+            "name": "test-base",
+            "hidden": true,
             "output": { "outputOnFailure": true }
         },
-        {
-            "name": "release",
-            "configurePreset": "release",
-            "output": { "outputOnFailure": true }
-        }
+        { "name": "windows-debug", "inherits": "test-base", "configurePreset": "windows-debug" },
+        { "name": "windows-release", "inherits": "test-base", "configurePreset": "windows-release" },
+        { "name": "linux-debug", "inherits": "test-base", "configurePreset": "linux-debug" },
+        { "name": "linux-release", "inherits": "test-base", "configurePreset": "linux-release" }
     ],
     "packagePresets": [
-        { "name": "release", "configurePreset": "release" }
+        { "name": "windows-release", "configurePreset": "windows-release" },
+        { "name": "linux-release", "configurePreset": "linux-release" }
     ],
     "workflowPresets": [
         {
-            "name": "package",
-            "displayName": "Build, test and package a release",
+            "name": "windows-package",
+            "displayName": "Build, test and package a Windows release",
             "steps": [
-                { "type": "configure", "name": "release" },
-                { "type": "build", "name": "release" },
-                { "type": "test", "name": "release" },
-                { "type": "package", "name": "release" }
+                { "type": "configure", "name": "windows-release" },
+                { "type": "build", "name": "windows-release" },
+                { "type": "test", "name": "windows-release" },
+                { "type": "package", "name": "windows-release" }
+            ]
+        },
+        {
+            "name": "linux-package",
+            "displayName": "Build, test and package a Linux release",
+            "steps": [
+                { "type": "configure", "name": "linux-release" },
+                { "type": "build", "name": "linux-release" },
+                { "type": "test", "name": "linux-release" },
+                { "type": "package", "name": "linux-release" }
             ]
         }
     ]

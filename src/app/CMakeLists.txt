@@ -16,6 +16,7 @@ qt_add_executable(PhotoDuel WIN32
     dialogs/GroupingDialog.h
     dialogs/ShortcutDialog.cpp
     dialogs/ShortcutDialog.h
+    filemanager/FileManager.h
     models/GroupFilterModel.cpp
     models/GroupFilterModel.h
     models/GroupListModel.cpp
@@ -61,27 +62,43 @@ qt_add_resources(PhotoDuel "icons"
         icons/PhotoDuel-256.png
 )
 
-if(WIN32)
-    target_sources(PhotoDuel PRIVATE PhotoDuel.rc)
-endif()
-
 configure_file(Version.h.in Version.h @ONLY)
 
 target_include_directories(PhotoDuel PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(PhotoDuel PRIVATE PhotoDuelCore Qt6::Widgets)
+target_compile_definitions(PhotoDuel PRIVATE PHOTO_DUEL_APPLICATION_ID="${PHOTO_DUEL_APPLICATION_ID}")
 target_compile_options(PhotoDuel PRIVATE -Wall -Wextra -Wpedantic)
 
 install(TARGETS PhotoDuel RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(WIN32)
+    target_sources(PhotoDuel PRIVATE PhotoDuel.rc filemanager/FileManagerWindows.cpp)
+    set(photo_duel_platform_deploy_options
+        DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
+    )
+else()
+    target_sources(PhotoDuel PRIVATE filemanager/FileManagerUnix.cpp)
+    target_link_libraries(PhotoDuel PRIVATE Qt6::DBus)
+
+    configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/PhotoDuel.desktop.in ${PHOTO_DUEL_APPLICATION_ID}.desktop @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${PHOTO_DUEL_APPLICATION_ID}.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES icons/PhotoDuel-256.png
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
+            RENAME ${PHOTO_DUEL_APPLICATION_ID}.png)
+
+    # Qt deploys only the xcb platform by default: Wayland sessions need their own plugin.
+    set(photo_duel_platform_deploy_options INCLUDE_PLUGINS qwayland)
+endif()
 
 qt_generate_deploy_app_script(
     TARGET PhotoDuel
     OUTPUT_SCRIPT photo_duel_deploy_script
     NO_TRANSLATIONS
-    DEPLOY_TOOL_OPTIONS
-        --no-opengl-sw
-        --no-system-d3d-compiler
-        --no-system-dxc-compiler
-        --skip-plugin-types generic,iconengines,networkinformation,tls
-        --exclude-plugins qgif,qicns,qico,qsvg,qtga,qtiff,qwbmp,qwebp,qsqlibase,qsqlmimer,qsqloci,qsqlodbc,qsqlpsql
+    EXCLUDE_PLUGIN_TYPES generic iconengines networkinformation tls egldeviceintegrations
+    EXCLUDE_PLUGINS
+        qgif qicns qico qsvg qtga qtiff qwbmp qwebp
+        qsqlibase qsqlmimer qsqlmysql qsqloci qsqlodbc qsqlpsql
+    ${photo_duel_platform_deploy_options}
 )
 install(SCRIPT ${photo_duel_deploy_script})

@@ -10,6 +10,7 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName("Photo Duel");
     QApplication::setApplicationVersion(PHOTO_DUEL_VERSION);
     QApplication::setOrganizationName("Photo Duel");
+    QApplication::setDesktopFileName(PHOTO_DUEL_APPLICATION_ID);
 
     QIcon applicationIcon;
     for (const int size : {16, 24, 32, 48, 64, 128, 256})

@@ -11,8 +11,10 @@
 #include "culling/DecisionStore.h"
 #include "dialogs/GroupingDialog.h"
 #include "dialogs/ShortcutDialog.h"
+#include "filemanager/FileManager.h"
 #include "loading/PhotoImageCache.h"
 #include "loading/ThumbnailCache.h"
+#include "trash/SystemTrash.h"
 #include "trash/TrashPlan.h"
 #include "views/ComparisonView.h"
 #include "views/GroupListPanel.h"
@@ -34,7 +36,6 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
-#include <QProcess>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -76,7 +77,7 @@ void MainWindow::connectFileActions()
 {
     connect(m_ui->openAction, &QAction::triggered, this, &MainWindow::chooseFolder);
     connect(m_ui->reopenAction, &QAction::triggered, this, &MainWindow::reopenLastFolder);
-    connect(m_ui->showInExplorerAction, &QAction::triggered, this, &MainWindow::showCurrentPhotoInExplorer);
+    connect(m_ui->showInFileManagerAction, &QAction::triggered, this, &MainWindow::showCurrentPhotoInFileManager);
     connect(m_ui->applyAction, &QAction::triggered, this, &MainWindow::moveRejectedPhotosToTrash);
     connect(m_ui->quitAction, &QAction::triggered, this, &QWidget::close);
 }
@@ -364,18 +365,13 @@ QString MainWindow::droppedFolder(const QDropEvent& event) const
     return QFileInfo(path).isDir() ? path : QString();
 }
 
-void MainWindow::showCurrentPhotoInExplorer()
+void MainWindow::showCurrentPhotoInFileManager()
 {
     const std::optional<qsizetype> photoIndex = m_ui->comparisonView->currentPhotoIndex();
     if (!photoIndex)
         return;
-    // Explorer reads "/select," and the path as one argument: quoting it by hand keeps commas in the path.
-    const QString nativePath = QDir::toNativeSeparators(m_analysis.photos[*photoIndex].file.path);
-    QProcess explorer;
-    explorer.setProgram("explorer.exe");
-    explorer.setNativeArguments(QString("/select,\"%1\"").arg(nativePath));
-    if (!explorer.startDetached())
-        m_ui->toast->showMessage(tr("Could not open Explorer"));
+    if (!FileManager::showFile(m_analysis.photos[*photoIndex].file.path))
+        m_ui->toast->showMessage(tr("Could not open %1").arg(FileManager::name()));
 }
 
 void MainWindow::showGroupingSettings()
@@ -561,7 +557,8 @@ void MainWindow::showAllGroupsDoneState()
         return;
     }
     m_ui->emptyState->setContent(tr("Every group is done"),
-                                 tr("Apply your decisions to move the %1 to the Recycle Bin.")
-                                     .arg(CountText::format(rejected, tr("rejected photo"), tr("rejected photos"))),
+                                 tr("Apply your decisions to move the %1 to the %2.")
+                                     .arg(CountText::format(rejected, tr("rejected photo"), tr("rejected photos")),
+                                          SystemTrash::name()),
                                  {m_ui->applyAction, m_ui->showAllAction});
 }

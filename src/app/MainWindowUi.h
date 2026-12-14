@@ -35,7 +35,7 @@ public:
 
     QAction* openAction = nullptr;
     QAction* reopenAction = nullptr;
-    QAction* showInExplorerAction = nullptr;
+    QAction* showInFileManagerAction = nullptr;
     QAction* applyAction = nullptr;
     QAction* quitAction = nullptr;
     QAction* undoAction = nullptr;

@@ -7,7 +7,7 @@ Photo Duel is free software, licensed under the GNU General Public License versi
 1. Qt 6.11.1
 ------------
 
-Files: Qt6Core.dll, Qt6Gui.dll, Qt6Widgets.dll, Qt6Sql.dll, Qt6Concurrent.dll, plugins\platforms\qwindows.dll, plugins\styles\qmodernwindowsstyle.dll, plugins\imageformats\qjpeg.dll, plugins\sqldrivers\qsqlite.dll
+Files: Qt6Concurrent.dll, Qt6Core.dll, Qt6Gui.dll, Qt6Sql.dll, Qt6Widgets.dll, plugins\imageformats\qjpeg.dll, plugins\platforms\qwindows.dll, plugins\sqldrivers\qsqlite.dll, plugins\styles\qmodernwindowsstyle.dll
 Copyright (C) The Qt Company Ltd. and other contributors.
 
 Qt is used under the terms of the GNU Lesser General Public License version 3 (LGPL-3.0),

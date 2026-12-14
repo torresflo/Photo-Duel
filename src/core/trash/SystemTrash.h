@@ -4,9 +4,10 @@
 
 #include <optional>
 
-class RecycleBin
+class SystemTrash
 {
 public:
+    static QString name();
     static bool isAvailable(const QString& folderPath);
     static std::optional<QString> moveToTrash(const QString& filePath);
 

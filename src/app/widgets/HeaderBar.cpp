@@ -1,5 +1,7 @@
 #include "widgets/HeaderBar.h"
 
+#include "trash/SystemTrash.h"
+
 #include <QAction>
 #include <QDir>
 #include <QFileInfo>
@@ -77,7 +79,7 @@ void HeaderBar::setDecisionCounts(qsizetype keptPhotos, qsizetype rejectedPhotos
     m_keptLabel->setText(QString("✔ %1").arg(keptPhotos));
     m_rejectedLabel->setText(QString("✖ %1").arg(rejectedPhotos));
     m_applyButton->setEnabled(rejectedPhotos > 0);
-    m_applyButton->setText(rejectedPhotos > 0 ? tr("Move %1 to Recycle Bin").arg(rejectedPhotos) : tr("Nothing to apply"));
+    m_applyButton->setText(rejectedPhotos > 0 ? tr("Move %1 to %2").arg(rejectedPhotos).arg(SystemTrash::name()) : tr("Nothing to apply"));
 }
 
 QWidget* HeaderBar::createFolderColumn()
@@ -145,8 +147,8 @@ QPushButton* HeaderBar::createApplyButton(QAction& applyAction)
     m_applyButton = new QPushButton;
     m_applyButton->setProperty("primary", true);
     m_applyButton->setFocusPolicy(Qt::NoFocus);
-    m_applyButton->setToolTip(tr("Apply decisions: move the rejected photos to the Recycle Bin (%1)")
-                                  .arg(applyAction.shortcut().toString(QKeySequence::NativeText)));
+    m_applyButton->setToolTip(tr("Apply decisions: move the rejected photos to the %1 (%2)")
+                                  .arg(SystemTrash::name(), applyAction.shortcut().toString(QKeySequence::NativeText)));
     connect(m_applyButton, &QPushButton::clicked, &applyAction, &QAction::trigger);
     return m_applyButton;
 }

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Photo Duel
+Comment=@PROJECT_DESCRIPTION@
+Exec=PhotoDuel
+Icon=@PHOTO_DUEL_APPLICATION_ID@
+Terminal=false
+Categories=Graphics;Photography;
