@@ -64,6 +64,8 @@ private:
         content.replace(from, to);
         QVERIFY(file.seek(0));
         file.write(content);
+        // Linux updates the modification time when the buffered content reaches the file, so it goes first.
+        QVERIFY(file.flush());
         QVERIFY(file.setFileTime(modified, QFileDevice::FileModificationTime));
     }
 
