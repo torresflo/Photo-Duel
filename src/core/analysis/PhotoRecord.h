@@ -2,6 +2,7 @@
 
 #include "imaging/ColorHistogram.h"
 #include "analysis/FolderScanner.h"
+#include "faces/FaceAnalysis.h"
 #include "metadata/PhotoMetadata.h"
 
 #include <QFileInfo>
@@ -15,6 +16,7 @@ struct PhotoRecord
     std::optional<quint64> perceptualHash;
     std::optional<ColorHistogram> colorHistogram;
     std::optional<double> sharpness;
+    std::optional<FaceAnalysis> faces;
 
     QString fileName() const
     {

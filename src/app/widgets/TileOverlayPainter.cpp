@@ -125,7 +125,7 @@ void TileOverlayPainter::paintInformation(const QRect& imageRect, const TileOver
 {
     const QFontMetrics metrics = m_painter.fontMetrics();
     const int padding = 6;
-    const QString sharpnessText = overlay.relativeSharpness ? QString("%1 %").arg(qRound(*overlay.relativeSharpness * 100)) : QString();
+    const QString sharpnessText = overlay.relativeSharpness ? sharpnessLabel(overlay) : QString();
     const int sharpnessWidth = overlay.relativeSharpness
                                    ? 2 * padding + sharpnessBarWidth + padding / 2 + metrics.horizontalAdvance(sharpnessText)
                                    : 0;
@@ -148,6 +148,12 @@ void TileOverlayPainter::paintInformation(const QRect& imageRect, const TileOver
     const QRect percentRect(bar.right() + padding / 2, pill.top(), pill.right() - padding - bar.right(), pill.height());
     m_painter.setPen(Qt::white);
     m_painter.drawText(percentRect, Qt::AlignRight | Qt::AlignVCenter, sharpnessText);
+}
+
+QString TileOverlayPainter::sharpnessLabel(const TileOverlay& overlay) const
+{
+    const QString percent = QString("%1 %").arg(qRound(*overlay.relativeSharpness * 100));
+    return overlay.comparesFaces ? QString("☺ %1").arg(percent) : percent;
 }
 
 void TileOverlayPainter::paintSharpnessBar(const QRect& rect, double relativeSharpness)

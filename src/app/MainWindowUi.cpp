@@ -111,6 +111,7 @@ void MainWindowUi::createViewMenu()
     viewMenu->addSeparator();
     lockPhotoAction = addShortcutAction(*viewMenu, tr("Lock Photo on the Left"), {Qt::Key_Tab});
     actualSizeAction = addShortcutAction(*viewMenu, tr("Actual Size / Fit"), {Qt::Key_Z});
+    faceZoomAction = addShortcutAction(*viewMenu, tr("Zoom to Next Face"), {Qt::Key_E});
     fitOrExitFullScreenAction = addShortcutAction(*viewMenu, tr("Fit / Exit Full Screen"), {Qt::Key_Escape});
     viewMenu->addSeparator();
     createFilterActions(*viewMenu);
@@ -124,7 +125,7 @@ void MainWindowUi::createViewMenu()
     groupingSettingsAction = addShortcutAction(*viewMenu, tr("Grouping Settings…"), {Qt::Key_S});
     createThemeMenu(*viewMenu);
     duelActions.append(lockPhotoAction);
-    groupActions << actualSizeAction << overlaysAction;
+    groupActions << actualSizeAction << faceZoomAction << overlaysAction;
 }
 
 void MainWindowUi::createViewModeActions(QMenu& viewMenu)
@@ -290,6 +291,7 @@ ShortcutHintBar* MainWindowUi::createHintBar()
         {{QKeySequence(ComparisonView::blinkKey).toString(QKeySequence::NativeText)}, tr("hold to blink")},
         {{"D", "F", "G"}, tr("duel / single / grid")},
         {{"Z"}, tr("zoom")},
+        {{"E"}, tr("zoom to face")},
         {{"H"}, tr("hide overlays")},
         {{"F11"}, tr("full screen")},
     };

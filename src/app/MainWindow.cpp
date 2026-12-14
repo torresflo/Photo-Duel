@@ -128,6 +128,10 @@ void MainWindow::connectViewActions()
                 [view, mode] { view->setViewMode(static_cast<ViewMode>(mode)); });
     connect(m_ui->lockPhotoAction, &QAction::triggered, view, &ComparisonView::lockCurrentPhoto);
     connect(m_ui->actualSizeAction, &QAction::triggered, view, &ComparisonView::toggleActualSize);
+    connect(m_ui->faceZoomAction, &QAction::triggered, this, [this, view] {
+        if (!view->zoomToNextFace())
+            m_ui->toast->showMessage(tr("No face found in this photo"));
+    });
     connect(m_ui->fitOrExitFullScreenAction, &QAction::triggered, this, &MainWindow::fitOrExitFullScreen);
     connect(m_ui->showToDoAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::ToDo); });
     connect(m_ui->showDoneAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::Done); });
@@ -160,7 +164,7 @@ void MainWindow::connectServices()
 {
     connect(m_analysisRunner, &AnalysisRunner::photosRead, this, &MainWindow::showPhotos);
     connect(m_analysisRunner, &AnalysisRunner::groupsFound, this, &MainWindow::appendGroups);
-    connect(m_analysisRunner, &AnalysisRunner::sharpnessScored, this, &MainWindow::applySharpness);
+    connect(m_analysisRunner, &AnalysisRunner::photosScored, this, &MainWindow::applyScores);
     connect(m_analysisRunner, &AnalysisRunner::progressChanged, this, &MainWindow::showProgress);
     connect(m_analysisRunner, &AnalysisRunner::finished, this, &MainWindow::finishAnalysis);
     connect(m_session, &CullingSession::decisionsChanged, this, &MainWindow::updateDecisionSummary);
@@ -428,10 +432,12 @@ void MainWindow::appendGroups(const QList<PhotoGroup>& groups)
     updateDecisionSummary();
 }
 
-void MainWindow::applySharpness(const QHash<qsizetype, double>& sharpnessByPhoto)
+void MainWindow::applyScores(const QHash<qsizetype, PhotoScores>& scoresByPhoto)
 {
-    for (auto entry = sharpnessByPhoto.cbegin(); entry != sharpnessByPhoto.cend(); ++entry)
-        m_analysis.photos[entry.key()].sharpness = entry.value();
+    for (auto entry = scoresByPhoto.cbegin(); entry != scoresByPhoto.cend(); ++entry) {
+        m_analysis.photos[entry.key()].sharpness = entry->sharpness;
+        m_analysis.photos[entry.key()].faces = entry->faces;
+    }
     m_ui->comparisonView->update();
 }
 

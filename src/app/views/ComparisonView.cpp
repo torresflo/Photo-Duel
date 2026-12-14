@@ -135,6 +135,31 @@ void ComparisonView::toggleActualSize()
     zoomAt(anchor, ComparisonGeometry::actualSizeZoom(tile.bounds, tile.imageSize, devicePixelRatioF()));
 }
 
+bool ComparisonView::zoomToNextFace()
+{
+    if (m_selection.photoIndexes().isEmpty())
+        return false;
+    const Tile tile = currentTile();
+    const std::optional<FaceAnalysis>& analysis = m_photos[tile.photoIndex].faces;
+    if (!analysis || analysis->faces.isEmpty())
+        return false;
+    const qsizetype next = m_zoomedFace ? *m_zoomedFace + 1 : 0;
+    if (next >= analysis->faces.size()) {
+        resetZoom();
+        return true;
+    }
+    QRectF region = analysis->faces[next].box;
+    const QPointF center = region.center();
+    region.setSize(region.size() * faceZoomMargin);
+    region.moveCenter(center);
+    m_zoom = ComparisonGeometry::zoomedOn(tile.bounds, tile.imageSize, region);
+    m_zoomedFace = next;
+    requestVisibleImages();
+    updateCursor();
+    update();
+    return true;
+}
+
 void ComparisonView::setOverlaysVisible(bool visible)
 {
     m_showsOverlays = visible;
@@ -144,6 +169,7 @@ void ComparisonView::setOverlaysVisible(bool visible)
 void ComparisonView::resetZoom()
 {
     m_zoom = ZoomState{};
+    m_zoomedFace.reset();
     requestVisibleImages();
     updateCursor();
     update();
@@ -360,6 +386,7 @@ QList<qsizetype> ComparisonView::prefetchPositions(const Tile& tile) const
 void ComparisonView::showGroup()
 {
     m_zoom = ZoomState{};
+    m_zoomedFace.reset();
     m_fittedImages.clear();
     requestVisibleImages();
     updateCursor();
@@ -402,6 +429,7 @@ void ComparisonView::zoomAt(const QPoint& point, double zoom)
         return;
     const Tile tile = tileAt(point).value_or(currentTile());
     m_zoom = ComparisonGeometry::zoomedAt(m_zoom, tile.bounds, tile.imageSize, point, zoom);
+    m_zoomedFace.reset();
     requestVisibleImages();
     updateCursor();
     update();
@@ -481,8 +509,10 @@ TileOverlay ComparisonView::overlay(const Tile& tile, std::optional<qsizetype> s
     overlay.decisionScale = decisionScale(tile.photoIndex);
     overlay.fileName = photo.fileName();
     overlay.offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
-    if (suggestedPhoto)
-        overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(photo, m_photos[*suggestedPhoto]);
+    if (suggestedPhoto) {
+        overlay.comparesFaces = BestPhotoPicker::comparesFaces(m_photos, m_selection.photoIndexes());
+        overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(photo, m_photos[*suggestedPhoto], overlay.comparesFaces);
+    }
     overlay.zoomPercent = zoomPercent(tile);
     return overlay;
 }

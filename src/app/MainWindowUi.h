@@ -59,6 +59,7 @@ public:
     QList<QAction*> viewModeActions;
     QAction* lockPhotoAction = nullptr;
     QAction* actualSizeAction = nullptr;
+    QAction* faceZoomAction = nullptr;
     QAction* fitOrExitFullScreenAction = nullptr;
     QAction* showToDoAction = nullptr;
     QAction* showDoneAction = nullptr;

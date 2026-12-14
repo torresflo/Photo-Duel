@@ -26,7 +26,7 @@ public:
 signals:
     void photosRead(const QList<PhotoRecord>& photos);
     void groupsFound(const QList<PhotoGroup>& groups);
-    void sharpnessScored(const QHash<qsizetype, double>& sharpnessByPhoto);
+    void photosScored(const QHash<qsizetype, PhotoScores>& scoresByPhoto);
     void progressChanged(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos);
     void finished(const FolderAnalysis& analysis, qint64 elapsedMilliseconds);
 

@@ -10,6 +10,7 @@ public:
 
     double score(const QImage& image) const;
     QList<double> tileVariances(const QImage& image) const;
+    double laplacianVariance(const QImage& image) const;
 
 private:
     static constexpr int tileColumns = 8;

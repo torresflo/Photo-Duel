@@ -1,6 +1,7 @@
 #include "analysis/FolderAnalyzer.h"
 
 #include "analysis/AnalysisCache.h"
+#include "faces/FaceAnalyzer.h"
 #include "grouping/ExactDuplicateFinder.h"
 #include "analysis/FolderScanner.h"
 #include "imaging/PerceptualHasher.h"
@@ -54,7 +55,7 @@ void FolderAnalyzer::groupAndScore(FolderAnalysis& analysis, const AnalysisCallb
     storeProgress();
     if (isStopRequested(callbacks))
         return;
-    scoreSharpness(analysis.photos, analysis.groups, callbacks);
+    scorePhotos(analysis.photos, analysis.groups, callbacks);
     storeProgress();
 }
 
@@ -139,48 +140,58 @@ PhotoRecord FolderAnalyzer::withVisualSignatures(PhotoRecord photo) const
     return photo;
 }
 
-void FolderAnalyzer::scoreSharpness(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
-                                    const AnalysisCallbacks& callbacks) const
+void FolderAnalyzer::scorePhotos(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
+                                 const AnalysisCallbacks& callbacks) const
 {
     QList<qsizetype> groupedPhotos;
     for (const PhotoGroup& group : groups)
         groupedPhotos.append(group.photoIndexes);
+    const FaceAnalyzer faceAnalyzer;
+    const FaceAnalyzer* availableFaceAnalyzer = faceAnalyzer.isValid() ? &faceAnalyzer : nullptr;
     for (qsizetype start = 0; start < groupedPhotos.size() && !isStopRequested(callbacks); start += photosPerBatch) {
-        const QHash<qsizetype, double> scores = computeMissingSharpness(photos, groupedPhotos.mid(start, photosPerBatch));
-        if (callbacks.sharpnessScored && !scores.isEmpty())
-            callbacks.sharpnessScored(scores);
+        const QHash<qsizetype, PhotoScores> scores
+            = computeMissingScores(photos, groupedPhotos.mid(start, photosPerBatch), availableFaceAnalyzer);
+        if (callbacks.photosScored && !scores.isEmpty())
+            callbacks.photosScored(scores);
         if (callbacks.progressChanged)
             callbacks.progressChanged(AnalysisStep::ScoringSharpness,
                                       std::min(start + photosPerBatch, groupedPhotos.size()), groupedPhotos.size());
     }
 }
 
-QHash<qsizetype, double> FolderAnalyzer::computeMissingSharpness(QList<PhotoRecord>& photos,
-                                                                 const QList<qsizetype>& photoIndexes) const
+QHash<qsizetype, PhotoScores> FolderAnalyzer::computeMissingScores(QList<PhotoRecord>& photos,
+                                                                  const QList<qsizetype>& photoIndexes,
+                                                                  const FaceAnalyzer* faceAnalyzer) const
 {
     QList<qsizetype> missing;
     for (const qsizetype index : photoIndexes) {
-        if (!photos[index].sharpness)
+        if (!photos[index].sharpness || (faceAnalyzer && !photos[index].faces))
             missing.append(index);
     }
-    const QList<std::optional<double>> scores = QtConcurrent::blockingMapped(
-        missing, [this, &photos](qsizetype index) { return computeSharpness(photos[index]); });
-    QHash<qsizetype, double> computed;
+    const QList<std::optional<PhotoScores>> scores = QtConcurrent::blockingMapped(
+        missing, [this, &photos, faceAnalyzer](qsizetype index) { return computeScores(photos[index], faceAnalyzer); });
+    QHash<qsizetype, PhotoScores> computed;
     for (qsizetype position = 0; position < missing.size(); ++position) {
-        photos[missing[position]].sharpness = scores[position];
-        if (scores[position])
-            computed.insert(missing[position], *scores[position]);
+        if (!scores[position])
+            continue;
+        photos[missing[position]].sharpness = scores[position]->sharpness;
+        photos[missing[position]].faces = scores[position]->faces;
+        computed.insert(missing[position], *scores[position]);
     }
     return computed;
 }
 
-std::optional<double> FolderAnalyzer::computeSharpness(const PhotoRecord& photo) const
+std::optional<PhotoScores> FolderAnalyzer::computeScores(const PhotoRecord& photo, const FaceAnalyzer* faceAnalyzer) const
 {
     const int side = SharpnessEstimator::analyzedLongSide;
     const QImage image = PhotoImageLoader().decodeScaled(photo.file.path, QSize(side, side));
     if (image.isNull())
         return std::nullopt;
-    return SharpnessEstimator().score(image);
+    PhotoScores scores;
+    scores.sharpness = SharpnessEstimator().score(image);
+    if (faceAnalyzer)
+        scores.faces = faceAnalyzer->analyze(image, photo.file.path);
+    return scores;
 }
 
 bool FolderAnalyzer::isStopRequested(const AnalysisCallbacks& callbacks) const
@@ -199,7 +210,8 @@ qsizetype FolderAnalyzer::computedValueCount(const QList<PhotoRecord>& photos)
 {
     return std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.perceptualHash.has_value(); })
         + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.colorHistogram.has_value(); })
-        + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.sharpness.has_value(); });
+        + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.sharpness.has_value(); })
+        + std::count_if(photos.cbegin(), photos.cend(), [](const PhotoRecord& photo) { return photo.faces.has_value(); });
 }
 
 bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHash<QString, PhotoRecord>& cached) const
@@ -211,7 +223,7 @@ bool FolderAnalyzer::isCacheCurrent(const QList<PhotoRecord>& photos, const QHas
         if (entry == cached.cend() || entry->file.size != photo.file.size
             || entry->file.lastModified.toMSecsSinceEpoch() != photo.file.lastModified.toMSecsSinceEpoch()
             || entry->perceptualHash != photo.perceptualHash || entry->colorHistogram != photo.colorHistogram
-            || entry->sharpness != photo.sharpness)
+            || entry->sharpness != photo.sharpness || entry->faces != photo.faces)
             return false;
     }
     return true;

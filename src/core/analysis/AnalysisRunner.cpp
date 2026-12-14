@@ -72,8 +72,8 @@ AnalysisCallbacks AnalysisRunner::createCallbacks()
     callbacks.groupsFound = [this](const QList<PhotoGroup>& groups) {
         QMetaObject::invokeMethod(this, [this, groups] { emit groupsFound(groups); }, Qt::QueuedConnection);
     };
-    callbacks.sharpnessScored = [this](const QHash<qsizetype, double>& sharpnessByPhoto) {
-        QMetaObject::invokeMethod(this, [this, sharpnessByPhoto] { emit sharpnessScored(sharpnessByPhoto); }, Qt::QueuedConnection);
+    callbacks.photosScored = [this](const QHash<qsizetype, PhotoScores>& scoresByPhoto) {
+        QMetaObject::invokeMethod(this, [this, scoresByPhoto] { emit photosScored(scoresByPhoto); }, Qt::QueuedConnection);
     };
     callbacks.progressChanged = [this](AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos) {
         QMetaObject::invokeMethod(

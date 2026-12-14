@@ -38,6 +38,8 @@ private:
         image.fill(QColor(200, 40, 30));
         record.colorHistogram = ColorHistogram::fromImage(image);
         record.sharpness = 1234.5;
+        record.faces = FaceAnalysis();
+        record.faces->faces.append(FaceRegion{QRectF(0.25, 0.125, 0.2, 0.3), 56.5});
         return record;
     }
 
@@ -87,6 +89,7 @@ private slots:
         QCOMPARE(record.perceptualHash, original.perceptualHash);
         QCOMPARE(record.colorHistogram, original.colorHistogram);
         QCOMPARE(record.sharpness, original.sharpness);
+        QVERIFY(record.faces == original.faces);
     }
 
     void keepsMissingValuesMissing()
@@ -105,6 +108,7 @@ private slots:
         QVERIFY(!record.metadata.digitalZoomRatio.has_value());
         QVERIFY(!record.perceptualHash.has_value());
         QVERIFY(!record.colorHistogram.has_value());
+        QVERIFY(!record.faces.has_value());
     }
 
     void storeReplacesPreviousContent()

@@ -26,6 +26,7 @@ public:
     static ZoomState zoomedAt(const ZoomState& state, const QRectF& tile, const QSizeF& imageSize,
                               const QPointF& point, double zoom);
     static ZoomState panned(const ZoomState& state, const QRectF& tile, const QSizeF& imageSize, const QPointF& delta);
+    static ZoomState zoomedOn(const QRectF& tile, const QSizeF& imageSize, const QRectF& normalizedRegion);
     static double actualSizeZoom(const QRectF& tile, const QSizeF& imageSize, double devicePixelRatio);
 
 private:

@@ -1,5 +1,7 @@
 #include "loading/PhotoImageLoader.h"
 
+#include <QImageWriter>
+#include <QPainter>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -14,6 +16,23 @@ private:
         image.setPixel(0, 0, qRgb(255, 0, 0));
         image.setPixel(1, 0, qRgb(0, 0, 255));
         return image;
+    }
+
+    QImage quadrantImage() const
+    {
+        QImage image(400, 200, QImage::Format_RGB32);
+        QPainter painter(&image);
+        painter.fillRect(0, 0, 200, 100, Qt::red);
+        painter.fillRect(200, 0, 200, 100, Qt::green);
+        painter.fillRect(0, 100, 200, 100, Qt::blue);
+        painter.fillRect(200, 100, 200, 100, Qt::yellow);
+        return image;
+    }
+
+    bool isCloseColor(const QColor& first, const QColor& second) const
+    {
+        return qAbs(first.red() - second.red()) < 40 && qAbs(first.green() - second.green()) < 40
+            && qAbs(first.blue() - second.blue()) < 40;
     }
 
 private slots:
@@ -55,6 +74,44 @@ private slots:
         const QImage thumbnail = PhotoImageLoader().decodeScaled(path, QSize(400, 400));
 
         QCOMPARE(thumbnail.size(), QSize(400, 300));
+    }
+
+    void decodesRegionOfOrientedPhoto_data()
+    {
+        QTest::addColumn<int>("transformation");
+        for (int transformation = 0; transformation < 8; ++transformation)
+            QTest::addRow("transformation %d", transformation) << transformation;
+    }
+
+    void decodesRegionOfOrientedPhoto()
+    {
+        QFETCH(int, transformation);
+        QTemporaryDir directory;
+        const QString path = directory.filePath("oriented.jpg");
+        QImageWriter writer(path, "JPG");
+        writer.setTransformation(QImageIOHandler::Transformations(transformation));
+        QVERIFY(writer.write(quadrantImage()));
+        const QImage full = PhotoImageLoader().decodeFull(path);
+        const bool isQuarterTurned = QImageIOHandler::Transformations(transformation).testFlag(QImageIOHandler::TransformationRotate90);
+        QCOMPARE(full.size(), isQuarterTurned ? QSize(200, 400) : QSize(400, 200));
+
+        for (const QRectF& region : {QRectF(0, 0, 0.5, 0.5), QRectF(0.5, 0.5, 0.5, 0.5), QRectF(0.5, 0, 0.5, 0.5)}) {
+            const QImage decoded = PhotoImageLoader().decodeRegion(path, region);
+            const QRect expected(qRound(region.x() * full.width()), qRound(region.y() * full.height()),
+                                 qRound(region.width() * full.width()), qRound(region.height() * full.height()));
+            QCOMPARE(decoded.size(), expected.size());
+            QVERIFY(isCloseColor(decoded.pixelColor(decoded.rect().center()), full.pixelColor(expected.center())));
+        }
+    }
+
+    void decodesNoRegionOutsideThePhoto()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.filePath("photo.jpg");
+        QVERIFY(quadrantImage().save(path, "JPG"));
+
+        QVERIFY(PhotoImageLoader().decodeRegion(path, QRectF(1.5, 0, 0.5, 0.5)).isNull());
+        QVERIFY(PhotoImageLoader().decodeRegion(directory.filePath("missing.jpg"), QRectF(0, 0, 1, 1)).isNull());
     }
 };
 

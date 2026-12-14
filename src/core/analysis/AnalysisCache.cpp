@@ -32,7 +32,8 @@ bool AnalysisCache::prepareSchema()
                       "camera_make TEXT, camera_model TEXT, lens_model TEXT, orientation INTEGER, width INTEGER,"
                       "height INTEGER, exposure_time REAL, aperture REAL, iso INTEGER, focal_length REAL,"
                       "equivalent_focal_length REAL, digital_zoom_ratio REAL, thumbnail_offset INTEGER,"
-                      "thumbnail_length INTEGER, perceptual_hash INTEGER, color_histogram BLOB, sharpness REAL)")
+                      "thumbnail_length INTEGER, perceptual_hash INTEGER, color_histogram BLOB, sharpness REAL,"
+                      "faces BLOB)")
         && query.exec(QString("PRAGMA user_version = %1").arg(schemaVersion));
 }
 
@@ -64,7 +65,7 @@ void AnalysisCache::store(const QList<PhotoRecord>& photos)
                   ":capture_offset_seconds, :latitude, :longitude, :camera_make, :camera_model, :lens_model,"
                   ":orientation, :width, :height, :exposure_time, :aperture, :iso, :focal_length,"
                   ":equivalent_focal_length, :digital_zoom_ratio, :thumbnail_offset, :thumbnail_length,"
-                  ":perceptual_hash, :color_histogram, :sharpness)");
+                  ":perceptual_hash, :color_histogram, :sharpness, :faces)");
     for (const PhotoRecord& photo : photos) {
         bindRecord(query, photo);
         query.exec();
@@ -113,6 +114,8 @@ PhotoRecord AnalysisCache::readRecord(const QSqlQuery& query, const QString& fol
         record.colorHistogram = ColorHistogram::fromBytes(query.value("color_histogram").toByteArray());
     if (!query.isNull("sharpness"))
         record.sharpness = query.value("sharpness").toDouble();
+    if (!query.isNull("faces"))
+        record.faces = FaceAnalysis::fromBytes(query.value("faces").toByteArray());
     return record;
 }
 
@@ -146,4 +149,5 @@ void AnalysisCache::bindRecord(QSqlQuery& query, const PhotoRecord& photo) const
     query.bindValue(":perceptual_hash", photo.perceptualHash ? QVariant(static_cast<qint64>(*photo.perceptualHash)) : QVariant());
     query.bindValue(":color_histogram", photo.colorHistogram ? QVariant(photo.colorHistogram->toBytes()) : QVariant());
     query.bindValue(":sharpness", optionalValue(photo.sharpness));
+    query.bindValue(":faces", photo.faces ? QVariant(photo.faces->toBytes()) : QVariant());
 }

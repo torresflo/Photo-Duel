@@ -31,6 +31,14 @@ QList<double> SharpnessEstimator::tileVariances(const QImage& image) const
     return variances;
 }
 
+double SharpnessEstimator::laplacianVariance(const QImage& image) const
+{
+    if (image.width() < 3 || image.height() < 3)
+        return 0.0;
+    const QImage grayscale = image.convertToFormat(QImage::Format_Grayscale8);
+    return variance(laplacian(grayscale), grayscale.width(), grayscale.rect());
+}
+
 QList<int> SharpnessEstimator::laplacian(const QImage& grayscale) const
 {
     const int width = grayscale.width();

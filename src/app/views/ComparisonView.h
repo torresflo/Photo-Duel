@@ -42,6 +42,7 @@ public:
     void setViewMode(ViewMode mode);
     void lockCurrentPhoto();
     void toggleActualSize();
+    bool zoomToNextFace();
     void resetZoom();
     bool isZoomed() const;
     void setOverlaysVisible(bool visible);
@@ -87,12 +88,14 @@ private:
     static constexpr int decisionAnimationMilliseconds = 100;
     static constexpr int transitionMilliseconds = 80;
     static constexpr double decisionPopScale = 0.4;
+    static constexpr double faceZoomMargin = 1.6;
 
     const QList<PhotoRecord>& m_photos;
     PhotoImageCache& m_images;
     const CullingSession& m_session;
     ComparisonSelection m_selection;
     ZoomState m_zoom;
+    std::optional<qsizetype> m_zoomedFace;
     std::optional<Tile> m_dragTile;
     QPoint m_lastDragPosition;
     QHash<qsizetype, FittedImage> m_fittedImages;

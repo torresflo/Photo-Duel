@@ -69,7 +69,12 @@ target_link_libraries(PhotoDuel PRIVATE PhotoDuelCore Qt6::Widgets)
 target_compile_definitions(PhotoDuel PRIVATE PHOTO_DUEL_APPLICATION_ID="${PHOTO_DUEL_APPLICATION_ID}")
 target_compile_options(PhotoDuel PRIVATE -Wall -Wextra -Wpedantic)
 
+photo_duel_copy_onnx_runtime(PhotoDuel)
+
 install(TARGETS PhotoDuel RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(IMPORTED_RUNTIME_ARTIFACTS onnxruntime::onnxruntime
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 if(WIN32)
     target_sources(PhotoDuel PRIVATE PhotoDuel.rc filemanager/FileManagerWindows.cpp)

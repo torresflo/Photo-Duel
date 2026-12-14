@@ -9,6 +9,7 @@
 #include <functional>
 
 class AnalysisCache;
+class FaceAnalyzer;
 
 struct FolderAnalysis
 {
@@ -16,6 +17,12 @@ struct FolderAnalysis
     QList<PhotoRecord> photos;
     QList<QList<qsizetype>> exactDuplicates;
     QList<PhotoGroup> groups;
+};
+
+struct PhotoScores
+{
+    double sharpness = 0.0;
+    std::optional<FaceAnalysis> faces;
 };
 
 enum class AnalysisStep
@@ -28,7 +35,7 @@ struct AnalysisCallbacks
 {
     std::function<void(const QList<PhotoRecord>& photos)> photosRead;
     std::function<void(const QList<PhotoGroup>& groups)> groupsFound;
-    std::function<void(const QHash<qsizetype, double>& sharpnessByPhoto)> sharpnessScored;
+    std::function<void(const QHash<qsizetype, PhotoScores>& scoresByPhoto)> photosScored;
     std::function<void(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos)> progressChanged;
     std::function<bool()> isStopRequested;
 };
@@ -55,10 +62,10 @@ private:
                                    const AnalysisCallbacks& callbacks) const;
     void computeMissingSignatures(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;
     PhotoRecord withVisualSignatures(PhotoRecord photo) const;
-    void scoreSharpness(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups,
-                        const AnalysisCallbacks& callbacks) const;
-    QHash<qsizetype, double> computeMissingSharpness(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes) const;
-    std::optional<double> computeSharpness(const PhotoRecord& photo) const;
+    void scorePhotos(QList<PhotoRecord>& photos, const QList<PhotoGroup>& groups, const AnalysisCallbacks& callbacks) const;
+    QHash<qsizetype, PhotoScores> computeMissingScores(QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes,
+                                                       const FaceAnalyzer* faceAnalyzer) const;
+    std::optional<PhotoScores> computeScores(const PhotoRecord& photo, const FaceAnalyzer* faceAnalyzer) const;
     bool isStopRequested(const AnalysisCallbacks& callbacks) const;
     void storeIfChanged(AnalysisCache& cache, const QList<PhotoRecord>& photos,
                         const QHash<QString, PhotoRecord>& cached) const;

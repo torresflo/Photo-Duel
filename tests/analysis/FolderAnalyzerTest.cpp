@@ -114,11 +114,11 @@ private slots:
         qsizetype lastProcessed = 0;
         qsizetype lastTotal = 0;
         AnalysisStep lastStep = AnalysisStep::Grouping;
-        QHash<qsizetype, double> scored;
+        QHash<qsizetype, PhotoScores> scored;
         AnalysisCallbacks callbacks;
         callbacks.photosRead = [&](const QList<PhotoRecord>& photos) { photosRead = photos.size(); };
         callbacks.groupsFound = [&](const QList<PhotoGroup>& groups) { groupsFound += groups.size(); };
-        callbacks.sharpnessScored = [&](const QHash<qsizetype, double>& scores) { scored.insert(scores); };
+        callbacks.photosScored = [&](const QHash<qsizetype, PhotoScores>& scores) { scored.insert(scores); };
         callbacks.progressChanged = [&](AnalysisStep step, qsizetype processed, qsizetype total) {
             lastStep = step;
             lastProcessed = processed;
@@ -149,6 +149,9 @@ private slots:
         QVERIFY(cached["a.jpg"].sharpness.value_or(0.0) > 0.0);
         QVERIFY(cached["b.jpg"].sharpness.value_or(0.0) > 0.0);
         QVERIFY(!cached["alone.jpg"].sharpness.has_value());
+        QVERIFY(cached["a.jpg"].faces.has_value());
+        QVERIFY(cached["a.jpg"].faces->faces.isEmpty());
+        QVERIFY(!cached["alone.jpg"].faces.has_value());
     }
 
     void regroupAppliesNewParametersWithoutRereading()

@@ -6,6 +6,7 @@ function(add_photo_duel_test folder name)
     qt_add_executable(${name} ${folder}/${name}.cpp)
     target_link_libraries(${name} PRIVATE PhotoDuelCore PhotoDuelTestSupport Qt6::Test)
     target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic)
+    photo_duel_copy_onnx_runtime(${name})
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
@@ -33,6 +34,9 @@ add_photo_duel_test(grouping ExactDuplicateFinderTest)
 
 add_photo_duel_test(loading PhotoImageLoaderTest)
 add_photo_duel_test(loading PhotoImageCacheTest)
+
+add_photo_duel_test(faces FaceAnalysisTest)
+add_photo_duel_test(faces FaceDetectorTest)
 
 add_photo_duel_test(culling DecisionStoreTest)
 add_photo_duel_test(culling CullingSessionTest)

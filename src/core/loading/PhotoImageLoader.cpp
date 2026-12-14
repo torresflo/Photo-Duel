@@ -45,6 +45,25 @@ QImage PhotoImageLoader::decodeFull(const QString& filePath) const
     return toDisplayFormat(reader.read());
 }
 
+QImage PhotoImageLoader::decodeRegion(const QString& filePath, const QRectF& normalizedRegion) const
+{
+    // The clip rectangle applies to the stored image, before its EXIF orientation is applied.
+    QImageReader reader(filePath);
+    reader.setAutoTransform(true);
+    const QSize storedSize = reader.size();
+    if (!storedSize.isValid())
+        return {};
+    const QRectF storedRegion = storedToDisplayed(reader.transformation()).inverted().mapRect(normalizedRegion);
+    const QRect clip = QRectF(storedRegion.x() * storedSize.width(), storedRegion.y() * storedSize.height(),
+                              storedRegion.width() * storedSize.width(), storedRegion.height() * storedSize.height())
+                           .toAlignedRect()
+                           .intersected(QRect(QPoint(), storedSize));
+    if (clip.isEmpty())
+        return {};
+    reader.setClipRect(clip);
+    return toDisplayFormat(reader.read());
+}
+
 QImage PhotoImageLoader::applyOrientation(const QImage& image, int orientation) const
 {
     switch (orientation) {
@@ -57,6 +76,21 @@ QImage PhotoImageLoader::applyOrientation(const QImage& image, int orientation) 
     case 8: return image.transformed(QTransform().rotate(270));
     default: return image;
     }
+}
+
+QTransform PhotoImageLoader::storedToDisplayed(QImageIOHandler::Transformations transformation) const
+{
+    // Normalized coordinates, in the order QImageReader applies them: mirror and flip, then a clockwise quarter turn.
+    if (transformation == QImageIOHandler::TransformationRotate270)
+        return QTransform(0, -1, 1, 0, 0, 1);
+    QTransform transform;
+    if (transformation.testFlag(QImageIOHandler::TransformationMirror))
+        transform *= QTransform(-1, 0, 0, 1, 1, 0);
+    if (transformation.testFlag(QImageIOHandler::TransformationFlip))
+        transform *= QTransform(1, 0, 0, -1, 0, 1);
+    if (transformation.testFlag(QImageIOHandler::TransformationRotate90))
+        transform *= QTransform(0, 1, -1, 0, 1, 0);
+    return transform;
 }
 
 QImage PhotoImageLoader::toDisplayFormat(const QImage& image) const

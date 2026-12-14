@@ -72,6 +72,18 @@ ZoomState ComparisonGeometry::panned(const ZoomState& state, const QRectF& tile,
     return clamped(result, tile, imageSize);
 }
 
+ZoomState ComparisonGeometry::zoomedOn(const QRectF& tile, const QSizeF& imageSize, const QRectF& normalizedRegion)
+{
+    const QSizeF fitted = fittedRect(tile, imageSize).size();
+    const QSizeF region(normalizedRegion.width() * fitted.width(), normalizedRegion.height() * fitted.height());
+    if (region.isEmpty())
+        return {};
+    ZoomState result;
+    result.zoom = std::clamp(std::min(tile.width() / region.width(), tile.height() / region.height()), 1.0, maximumZoom);
+    result.center = normalizedRegion.center();
+    return clamped(result, tile, imageSize);
+}
+
 double ComparisonGeometry::actualSizeZoom(const QRectF& tile, const QSizeF& imageSize, double devicePixelRatio)
 {
     const QRectF fitted = fittedRect(tile, imageSize);

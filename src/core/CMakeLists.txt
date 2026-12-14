@@ -26,6 +26,14 @@ add_library(PhotoDuelCore STATIC
     culling/DecisionCommand.h
     culling/DecisionStore.cpp
     culling/DecisionStore.h
+    faces/FaceAnalysis.cpp
+    faces/FaceAnalysis.h
+    faces/FaceAnalyzer.cpp
+    faces/FaceAnalyzer.h
+    faces/FaceDetector.cpp
+    faces/FaceDetector.h
+    faces/InferenceSession.cpp
+    faces/InferenceSession.h
     grouping/DisjointSet.cpp
     grouping/DisjointSet.h
     grouping/ExactDuplicateFinder.cpp
@@ -77,5 +85,11 @@ else()
 endif()
 
 target_include_directories(PhotoDuelCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+qt_add_resources(PhotoDuelCore "faceModels"
+    PREFIX "/"
+    FILES faces/models/face_detection_yunet_2023mar.onnx
+)
+
 target_link_libraries(PhotoDuelCore PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Sql)
+target_link_libraries(PhotoDuelCore PRIVATE onnxruntime::onnxruntime)
 target_compile_options(PhotoDuelCore PRIVATE -Wall -Wextra -Wpedantic)

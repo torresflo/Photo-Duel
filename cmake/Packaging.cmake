@@ -7,6 +7,11 @@ else()
 endif()
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION ${photo_duel_documentation_dir} RENAME LICENSE.txt)
 install(FILES ${photo_duel_notices} DESTINATION ${photo_duel_documentation_dir})
+cmake_path(GET onnxruntime_DIR PARENT_PATH onnxruntime_cmake_dir)
+cmake_path(GET onnxruntime_cmake_dir PARENT_PATH onnxruntime_library_dir)
+cmake_path(GET onnxruntime_library_dir PARENT_PATH onnxruntime_root)
+install(FILES ${onnxruntime_root}/ThirdPartyNotices.txt DESTINATION ${photo_duel_documentation_dir}
+        RENAME onnxruntime-ThirdPartyNotices.txt)
 
 set(CPACK_PACKAGE_NAME PhotoDuel)
 set(CPACK_PACKAGE_DIRECTORY ${PROJECT_BINARY_DIR}/package)

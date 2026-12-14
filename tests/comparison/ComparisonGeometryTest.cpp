@@ -90,6 +90,24 @@ private slots:
         QCOMPARE(ComparisonGeometry::actualSizeZoom(m_tile, m_imageSize, 1.0), 4.0);
         QCOMPARE(ComparisonGeometry::actualSizeZoom(m_tile, m_imageSize, 2.0), 2.0);
     }
+
+    void zoomOnRegionFillsTheTile()
+    {
+        const ZoomState state = ComparisonGeometry::zoomedOn(m_tile, m_imageSize, QRectF(0.4, 0.2, 0.1, 0.1));
+        QCOMPARE(state.zoom, 10.0);
+        QCOMPARE(state.center, QPointF(0.45, 0.25));
+        const QRectF display = ComparisonGeometry::displayRect(m_tile, m_imageSize, state);
+        QCOMPARE(display.left() + 0.4 * display.width(), m_tile.left());
+        QCOMPARE(display.top() + 0.2 * display.height(), m_tile.top());
+    }
+
+    void zoomOnRegionKeepsThePhotoInTheTile()
+    {
+        const ZoomState corner = ComparisonGeometry::zoomedOn(m_tile, m_imageSize, QRectF(-0.05, -0.05, 0.1, 0.1));
+        QCOMPARE(corner.center, QPointF(0.05, 0.05));
+        QCOMPARE(ComparisonGeometry::zoomedOn(m_tile, m_imageSize, QRectF(0, 0, 1, 1)).zoom, 1.0);
+        QVERIFY(ComparisonGeometry::zoomedOn(m_tile, m_imageSize, QRectF()).isFitted());
+    }
 };
 
 QTEST_GUILESS_MAIN(ComparisonGeometryTest)

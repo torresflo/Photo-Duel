@@ -8,7 +8,7 @@
             "binaryDir": "${sourceDir}/build/${presetName}",
             "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
             "cacheVariables": {
-                "CMAKE_PREFIX_PATH": "C:/Qt/6.11.1/mingw_64",
+                "CMAKE_PREFIX_PATH": "C:/Qt/6.11.1/mingw_64;C:/onnxruntime/1.32.0",
                 "CMAKE_CXX_COMPILER": "C:/Qt/Tools/mingw1310_64/bin/g++.exe",
                 "CMAKE_MAKE_PROGRAM": "C:/Qt/Tools/Ninja/ninja.exe",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
@@ -36,7 +36,7 @@
             "binaryDir": "${sourceDir}/build/${presetName}",
             "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
             "cacheVariables": {
-                "CMAKE_PREFIX_PATH": "$env{QT_ROOT_DIR}",
+                "CMAKE_PREFIX_PATH": "$env{QT_ROOT_DIR};$env{ONNXRUNTIME_ROOT}",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
             }
         },

@@ -1,4 +1,6 @@
 #include "analysis/FolderAnalyzer.h"
+#include "comparison/BestPhotoPicker.h"
+#include "faces/FaceAnalyzer.h"
 #include "imaging/PerceptualHasher.h"
 #include "loading/PhotoImageLoader.h"
 #include "grouping/PhotoMatcher.h"
@@ -499,6 +501,132 @@ private:
     }
 };
 
+class FaceStudy
+{
+public:
+    explicit FaceStudy(const FolderAnalysis& analysis)
+        : m_analysis(analysis)
+    {
+    }
+
+    void measureTiming(QTextStream& output) const
+    {
+        QList<qsizetype> grouped;
+        for (const PhotoGroup& group : m_analysis.groups)
+            grouped.append(group.photoIndexes);
+        grouped.resize(std::min<qsizetype>(grouped.size(), 200));
+        const FaceAnalyzer analyzer;
+        const int side = SharpnessEstimator::analyzedLongSide;
+        QElapsedTimer timer;
+        timer.start();
+        QtConcurrent::blockingMapped(grouped, [this, &analyzer, side](qsizetype photoIndex) {
+            const QString& path = m_analysis.photos[photoIndex].file.path;
+            return analyzer.analyze(PhotoImageLoader().decodeScaled(path, QSize(side, side)), path);
+        });
+        output << "Faces of " << grouped.size() << " grouped photos (parallel, decode included): " << timer.elapsed()
+               << " ms, " << QString::number(double(timer.elapsed()) / grouped.size(), 'f', 1) << " ms per photo\n";
+    }
+
+    QList<qsizetype> printStatistics(QTextStream& output) const
+    {
+        qsizetype groupedPhotos = 0;
+        qsizetype photosWithFaces = 0;
+        QMap<qsizetype, qsizetype> photosByFaceCount;
+        QList<qsizetype> faceGroups;
+        QList<qsizetype> changedGroups;
+        for (qsizetype row = 0; row < m_analysis.groups.size(); ++row) {
+            const QList<qsizetype>& indexes = m_analysis.groups[row].photoIndexes;
+            for (const qsizetype photoIndex : indexes) {
+                const std::optional<FaceAnalysis>& faces = m_analysis.photos[photoIndex].faces;
+                ++groupedPhotos;
+                photosWithFaces += faces && !faces->faces.isEmpty();
+                ++photosByFaceCount[faces ? faces->faces.size() : -1];
+            }
+            if (!BestPhotoPicker::comparesFaces(m_analysis.photos, indexes))
+                continue;
+            faceGroups.append(row);
+            if (BestPhotoPicker::bestPhoto(m_analysis.photos, indexes) != wholeFrameBest(indexes))
+                changedGroups.append(row);
+        }
+        output << photosWithFaces << " of " << groupedPhotos << " grouped photos show a main face; photos by face count:";
+        for (auto entry = photosByFaceCount.cbegin(); entry != photosByFaceCount.cend(); ++entry)
+            output << " " << (entry.key() < 0 ? QString("unanalyzed") : QString::number(entry.key())) << ":" << entry.value();
+        output << "\n" << faceGroups.size() << " of " << m_analysis.groups.size() << " groups compared on faces, "
+               << changedGroups.size() << " with a different suggestion than the whole frame\n";
+        return changedGroups;
+    }
+
+    void writeSheet(const QString& outputPath, const QList<qsizetype>& groupRows, QTextStream& output) const
+    {
+        const QSize cellSize(400, 160);
+        const int labelHeight = 24;
+        const int maximumColumns = 6;
+        QImage sheet(maximumColumns * cellSize.width(), groupRows.size() * (cellSize.height() + labelHeight),
+                     QImage::Format_RGB32);
+        sheet.fill(Qt::black);
+        QPainter painter(&sheet);
+        painter.setFont(QFont("Arial", 12, QFont::Bold));
+        for (qsizetype row = 0; row < groupRows.size(); ++row) {
+            const QList<qsizetype>& indexes = m_analysis.groups[groupRows[row]].photoIndexes;
+            const std::optional<qsizetype> faceBest = BestPhotoPicker::bestPhoto(m_analysis.photos, indexes);
+            const std::optional<qsizetype> frameBest = wholeFrameBest(indexes);
+            const QList<qsizetype> shown = indexes.mid(0, maximumColumns);
+            const QList<QImage> bands = QtConcurrent::blockingMapped(
+                shown, [this, &cellSize](qsizetype photoIndex) { return largestEyeBand(photoIndex, cellSize); });
+            output << "#" << groupRows[row] + 1 << ":";
+            for (qsizetype column = 0; column < shown.size(); ++column) {
+                const PhotoRecord& photo = m_analysis.photos[shown[column]];
+                const QPoint origin(column * cellSize.width(), row * (cellSize.height() + labelHeight));
+                painter.drawImage(origin + QPoint(0, labelHeight), bands[column]);
+                const QString label = QString("#%1.%2 face %3%4 / frame %5%6")
+                                          .arg(groupRows[row] + 1)
+                                          .arg(column + 1)
+                                          .arg(*photo.faces->sharpness(), 0, 'f', 0)
+                                          .arg(shown[column] == faceBest ? " ☺" : "")
+                                          .arg(*photo.sharpness, 0, 'f', 0)
+                                          .arg(shown[column] == frameBest ? " *" : "");
+                painter.setPen(shown[column] == faceBest ? Qt::yellow : Qt::white);
+                painter.drawText(QRect(origin + QPoint(6, 0), QSize(cellSize.width(), labelHeight)), Qt::AlignVCenter, label);
+                output << " " << qRound(*photo.faces->sharpness()) << "/" << qRound(*photo.sharpness);
+            }
+            output << "\n";
+        }
+        painter.end();
+        sheet.save(outputPath);
+    }
+
+private:
+    const FolderAnalysis& m_analysis;
+
+    std::optional<qsizetype> wholeFrameBest(const QList<qsizetype>& indexes) const
+    {
+        QList<PhotoRecord> wholeFrames;
+        for (const qsizetype photoIndex : indexes) {
+            PhotoRecord photo = m_analysis.photos[photoIndex];
+            photo.faces.reset();
+            wholeFrames.append(photo);
+        }
+        QList<qsizetype> positions(indexes.size());
+        std::iota(positions.begin(), positions.end(), 0);
+        const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(wholeFrames, positions);
+        return best ? std::optional<qsizetype>(indexes[*best]) : std::nullopt;
+    }
+
+    QImage largestEyeBand(qsizetype photoIndex, const QSize& cellSize) const
+    {
+        // The eye band of the leftmost main face, at the width of a cell.
+        const PhotoRecord& photo = m_analysis.photos[photoIndex];
+        const int side = SharpnessEstimator::analyzedLongSide;
+        const FaceAnalyzer analyzer;
+        const QImage image = PhotoImageLoader().decodeScaled(photo.file.path, QSize(side, side));
+        const QList<DetectedFace> faces = analyzer.mainFaces(FaceDetector().detect(image));
+        if (faces.isEmpty())
+            return {};
+        const QImage band = PhotoImageLoader().decodeRegion(photo.file.path, analyzer.eyeBand(faces.first(), image.size()));
+        return band.scaled(cellSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+};
+
 int main(int argc, char* argv[])
 {
     QGuiApplication application(argc, argv);
@@ -517,7 +645,10 @@ int main(int argc, char* argv[])
     const QCommandLineOption sharpnessOption("sharpness-sheet", "Write a sharpness contact sheet of groups to <file>.", "file");
     const QCommandLineOption sharpnessGroupsOption("sharpness-groups", "Group numbers shown in the sharpness sheet.", "list",
                                                    "11,40,62,120,200,300,450,600");
-    parser.addOptions({sheetOption, distancesOption, sheetMeasureOption, gapOption, sharpnessOption, sharpnessGroupsOption});
+    const QCommandLineOption facesOption("faces-sheet", "Write the eye bands of groups whose face suggestion differs to <file>.", "file");
+    const QCommandLineOption facesGroupsOption("faces-groups", "Most groups shown in the faces sheet.", "count", "12");
+    parser.addOptions({sheetOption, distancesOption, sheetMeasureOption, gapOption, sharpnessOption, sharpnessGroupsOption,
+                       facesOption, facesGroupsOption});
     parser.process(application);
     if (parser.positionalArguments().isEmpty())
         parser.showHelp(1);
@@ -538,6 +669,13 @@ int main(int argc, char* argv[])
            << " ms\n";
     output << "Analysis (list + metadata + duplicates + hashes + grouping): " << timer.elapsed() << " ms\n";
     FolderReport(analysis).print(output);
+    if (parser.isSet(facesOption)) {
+        const FaceStudy faces(analysis);
+        faces.measureTiming(output);
+        const QList<qsizetype> changedGroups = faces.printStatistics(output);
+        faces.writeSheet(parser.value(facesOption), changedGroups.mid(0, parser.value(facesGroupsOption).toInt()), output);
+        return 0;
+    }
     if (parser.isSet(sharpnessOption)) {
         const SharpnessStudy sharpness(analysis);
         sharpness.measureTiming(output);

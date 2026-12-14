@@ -79,7 +79,7 @@ private:
     void selectGroupNearPhoto(qsizetype photoIndex);
     void showPhotos(const QList<PhotoRecord>& photos);
     void appendGroups(const QList<PhotoGroup>& groups);
-    void applySharpness(const QHash<qsizetype, double>& sharpnessByPhoto);
+    void applyScores(const QHash<qsizetype, PhotoScores>& scoresByPhoto);
     void showProgress(AnalysisStep step, qsizetype processedPhotos, qsizetype totalPhotos);
     void finishAnalysis(const FolderAnalysis& analysis, qint64 elapsedMilliseconds);
 

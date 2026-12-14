@@ -24,6 +24,9 @@ if(NOT WIN32)
 endif()
 qt_standard_project_setup()
 
+find_package(onnxruntime 1.32 REQUIRED CONFIG)
+include(cmake/OnnxRuntime.cmake)
+
 enable_testing()
 
 add_subdirectory(src/core)
