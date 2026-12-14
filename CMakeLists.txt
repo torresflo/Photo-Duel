@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(PhotoDuel
-    VERSION 1.0.0
+    VERSION 1.1.0
     DESCRIPTION "Groups near-duplicate photos and keeps the best of each group"
     HOMEPAGE_URL "https://github.com/torresflo/Photo-Duel"
     LANGUAGES CXX
