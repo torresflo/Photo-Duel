@@ -19,7 +19,7 @@ std::optional<FaceAnalysis> FaceAnalysis::fromBytes(const QByteArray& bytes)
         double values[valuesPerFace];
         for (qsizetype value = 0; value < valuesPerFace; ++value)
             values[value] = qFromLittleEndian<double>(data + (face * valuesPerFace + value) * sizeof(double));
-        analysis.faces.append(FaceRegion{QRectF(values[0], values[1], values[2], values[3]), values[4]});
+        analysis.faces.append(FaceRegion{QRectF(values[0], values[1], values[2], values[3]), values[4], values[5], values[6], values[7]});
     }
     return analysis;
 }
@@ -31,7 +31,9 @@ QByteArray FaceAnalysis::toBytes() const
     qToLittleEndian(quint32(faces.size()), bytes.data());
     char* data = bytes.data() + sizeof(quint32);
     for (const FaceRegion& face : faces) {
-        for (const double value : {face.box.x(), face.box.y(), face.box.width(), face.box.height(), face.sharpness}) {
+        for (const double value :
+             {face.box.x(), face.box.y(), face.box.width(), face.box.height(), face.sharpness, face.eyeOpenness,
+              face.eyeBrightness, face.eyeTint}) {
             qToLittleEndian(value, data);
             data += sizeof(double);
         }

@@ -44,6 +44,7 @@ add_photo_duel_test(culling CullingSessionTest)
 add_photo_duel_test(comparison ComparisonGeometryTest)
 add_photo_duel_test(comparison ComparisonSelectionTest)
 add_photo_duel_test(comparison BestPhotoPickerTest)
+add_photo_duel_test(comparison BlinkFinderTest)
 add_photo_duel_test(comparison ChallengerCycleTest)
 
 add_photo_duel_test(trash TrashPlanTest)

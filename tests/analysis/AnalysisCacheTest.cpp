@@ -39,7 +39,7 @@ private:
         record.colorHistogram = ColorHistogram::fromImage(image);
         record.sharpness = 1234.5;
         record.faces = FaceAnalysis();
-        record.faces->faces.append(FaceRegion{QRectF(0.25, 0.125, 0.2, 0.3), 56.5});
+        record.faces->faces.append(FaceRegion{QRectF(0.25, 0.125, 0.2, 0.3), 56.5, 0.28});
         return record;
     }
 

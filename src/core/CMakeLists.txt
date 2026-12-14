@@ -12,6 +12,8 @@ add_library(PhotoDuelCore STATIC
     analysis/PhotoRecord.h
     comparison/BestPhotoPicker.cpp
     comparison/BestPhotoPicker.h
+    comparison/BlinkFinder.cpp
+    comparison/BlinkFinder.h
     comparison/ChallengerCycle.cpp
     comparison/ChallengerCycle.h
     comparison/ComparisonGeometry.cpp
@@ -32,6 +34,8 @@ add_library(PhotoDuelCore STATIC
     faces/FaceAnalyzer.h
     faces/FaceDetector.cpp
     faces/FaceDetector.h
+    faces/FaceLandmarker.cpp
+    faces/FaceLandmarker.h
     faces/InferenceSession.cpp
     faces/InferenceSession.h
     grouping/DisjointSet.cpp
@@ -87,7 +91,9 @@ endif()
 target_include_directories(PhotoDuelCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 qt_add_resources(PhotoDuelCore "faceModels"
     PREFIX "/"
-    FILES faces/models/face_detection_yunet_2023mar.onnx
+    FILES
+        faces/models/face_detection_yunet_2023mar.onnx
+        faces/models/face_mesh_Nx3x192x192.onnx
 )
 
 target_link_libraries(PhotoDuelCore PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Sql)

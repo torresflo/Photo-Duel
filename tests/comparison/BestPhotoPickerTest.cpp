@@ -24,7 +24,7 @@ private:
         for (qsizetype index = 0; index < result.size(); ++index) {
             result[index].faces = FaceAnalysis();
             if (faceScores[index])
-                result[index].faces->faces.append(FaceRegion{QRectF(0.4, 0.4, 0.2, 0.2), *faceScores[index]});
+                result[index].faces->faces.append(FaceRegion{QRectF(0.4, 0.4, 0.2, 0.2), *faceScores[index], 0.3, 0.6, 0.02});
         }
         return result;
     }
@@ -89,6 +89,22 @@ private slots:
         QVERIFY(!BestPhotoPicker::comparesFaces(scored, {0, 1}));
         QVERIFY(!BestPhotoPicker::comparesFaces(scored, {}));
         QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(1));
+    }
+
+    void closedEyesAreNeverSuggested()
+    {
+        QList<PhotoRecord> scored = photosWithFaces({10.0, 10.0}, {9.0, 5.0});
+        scored[0].faces->faces.first().eyeOpenness = 0.1;
+        scored[1].faces->faces.first().eyeOpenness = 0.3;
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(1));
+    }
+
+    void sharpestWinsWhenEveryPhotoHasClosedEyes()
+    {
+        QList<PhotoRecord> scored = photosWithFaces({10.0, 10.0}, {9.0, 5.0});
+        scored[0].faces->faces.first().eyeOpenness = 0.1;
+        scored[1].faces->faces.first().eyeOpenness = 0.1;
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(0));
     }
 };
 

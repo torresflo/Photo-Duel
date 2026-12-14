@@ -1,5 +1,6 @@
 #include "analysis/FolderAnalyzer.h"
 #include "comparison/BestPhotoPicker.h"
+#include "comparison/BlinkFinder.h"
 #include "faces/FaceAnalyzer.h"
 #include "imaging/PerceptualHasher.h"
 #include "loading/PhotoImageLoader.h"
@@ -569,6 +570,7 @@ public:
         for (qsizetype row = 0; row < groupRows.size(); ++row) {
             const QList<qsizetype>& indexes = m_analysis.groups[groupRows[row]].photoIndexes;
             const std::optional<qsizetype> faceBest = BestPhotoPicker::bestPhoto(m_analysis.photos, indexes);
+            const QSet<qsizetype> closedEyes = BlinkFinder::photosWithClosedEyes(m_analysis.photos, indexes);
             const std::optional<qsizetype> frameBest = wholeFrameBest(indexes);
             const QList<qsizetype> shown = indexes.mid(0, maximumColumns);
             const QList<QImage> bands = QtConcurrent::blockingMapped(
@@ -578,16 +580,18 @@ public:
                 const PhotoRecord& photo = m_analysis.photos[shown[column]];
                 const QPoint origin(column * cellSize.width(), row * (cellSize.height() + labelHeight));
                 painter.drawImage(origin + QPoint(0, labelHeight), bands[column]);
-                const QString label = QString("#%1.%2 face %3%4 / frame %5%6")
+                const QString label = QString("#%1.%2 face %3%4 / frame %5%6 eyes %7%8")
                                           .arg(groupRows[row] + 1)
                                           .arg(column + 1)
-                                          .arg(*photo.faces->sharpness(), 0, 'f', 0)
-                                          .arg(shown[column] == faceBest ? " ☺" : "")
+                                          .arg(photo.faces ? photo.faces->sharpness().value_or(0.0) : 0.0, 0, 'f', 0)
+                                          .arg(shown[column] == faceBest ? " ★" : "")
                                           .arg(*photo.sharpness, 0, 'f', 0)
-                                          .arg(shown[column] == frameBest ? " *" : "");
+                                          .arg(shown[column] == frameBest ? " *" : "")
+                                          .arg(lowestOpenness(photo.faces.value_or(FaceAnalysis())), 0, 'f', 2)
+                                          .arg(closedEyes.contains(shown[column]) ? " CLOSED" : "");
                 painter.setPen(shown[column] == faceBest ? Qt::yellow : Qt::white);
                 painter.drawText(QRect(origin + QPoint(6, 0), QSize(cellSize.width(), labelHeight)), Qt::AlignVCenter, label);
-                output << " " << qRound(*photo.faces->sharpness()) << "/" << qRound(*photo.sharpness);
+                output << " " << qRound(photo.faces ? photo.faces->sharpness().value_or(0.0) : 0.0) << "/" << qRound(*photo.sharpness);
             }
             output << "\n";
         }
@@ -595,8 +599,89 @@ public:
         sheet.save(outputPath);
     }
 
+    void writeEyesSheet(const QString& outputPath, const QString& measure, QTextStream& output) const
+    {
+        // The 36 first faces in the order of the measure, then a sample across the whole range.
+        QList<std::pair<qsizetype, FaceRegion>> faces;
+        for (const PhotoGroup& group : m_analysis.groups) {
+            for (const qsizetype photoIndex : group.photoIndexes) {
+                if (m_analysis.photos[photoIndex].faces) {
+                    for (const FaceRegion& face : m_analysis.photos[photoIndex].faces->faces)
+                        faces.append({photoIndex, face});
+                }
+            }
+        }
+        const auto value = [&measure](const FaceRegion& face) {
+            // Tint sorts from the most tinted, the other measures from the lowest.
+            return measure == "tint" ? -face.eyeTint : measure == "brightness" ? face.eyeBrightness : face.eyeOpenness;
+        };
+        std::sort(faces.begin(), faces.end(), [&value](const auto& first, const auto& second) {
+            return value(first.second) < value(second.second);
+        });
+        output << faces.size() << " faces; " << measure << " by decile:";
+        for (int decile = 0; decile <= 10 && !faces.isEmpty(); ++decile)
+            output << " " << QString::number(std::abs(value(faces[std::min(faces.size() - 1, faces.size() * decile / 10)].second)), 'f', 3);
+        output << "\n";
+
+        QList<std::pair<qsizetype, FaceRegion>> shown = faces.mid(0, 36);
+        for (int sample = 1; sample <= 24 && faces.size() > 36; ++sample)
+            shown.append(faces[36 + (faces.size() - 37) * sample / 24]);
+        const QSize cellSize(330, 132);
+        const int labelHeight = 22;
+        const int columns = 6;
+        const int rows = int((shown.size() + columns - 1) / columns);
+        QImage sheet(columns * cellSize.width(), rows * (cellSize.height() + labelHeight), QImage::Format_RGB32);
+        sheet.fill(Qt::black);
+        const QList<QImage> bands = QtConcurrent::blockingMapped(shown, [this, &cellSize](const auto& entry) {
+            return approximateEyeBand(entry.first, entry.second.box, cellSize);
+        });
+        QPainter painter(&sheet);
+        painter.setFont(QFont("Arial", 11, QFont::Bold));
+        for (qsizetype index = 0; index < shown.size(); ++index) {
+            const QPoint origin(int(index % columns) * cellSize.width(), int(index / columns) * (cellSize.height() + labelHeight));
+            painter.drawImage(origin + QPoint(0, labelHeight), bands[index]);
+            painter.setPen(index < 36 ? Qt::yellow : Qt::white);
+            painter.drawText(QRect(origin + QPoint(6, 0), QSize(cellSize.width(), labelHeight)), Qt::AlignVCenter,
+                             QString("b %1 t %2 o %3 %4").arg(shown[index].second.eyeBrightness, 0, 'f', 2)
+                                 .arg(shown[index].second.eyeTint, 0, 'f', 3)
+                                 .arg(shown[index].second.eyeOpenness, 0, 'f', 2)
+                                 .arg(m_analysis.photos[shown[index].first].fileName()));
+        }
+        painter.end();
+        sheet.save(outputPath);
+    }
+
+    QList<qsizetype> blinkGroups(QTextStream& output) const
+    {
+        QList<qsizetype> rows;
+        qsizetype closedPhotos = 0;
+        for (qsizetype row = 0; row < m_analysis.groups.size(); ++row) {
+            const qsizetype closed = BlinkFinder::photosWithClosedEyes(m_analysis.photos, m_analysis.groups[row].photoIndexes).size();
+            closedPhotos += closed;
+            if (closed > 0)
+                rows.append(row);
+        }
+        output << rows.size() << " groups with closed eyes, " << closedPhotos << " photos\n";
+        return rows;
+    }
+
 private:
     const FolderAnalysis& m_analysis;
+
+    static double lowestOpenness(const FaceAnalysis& analysis)
+    {
+        double lowest = 1.0;
+        for (const FaceRegion& face : analysis.faces)
+            lowest = std::min(lowest, face.eyeOpenness);
+        return lowest;
+    }
+
+    QImage approximateEyeBand(qsizetype photoIndex, const QRectF& box, const QSize& cellSize) const
+    {
+        const QRectF band(box.x(), box.y() + box.height() * 0.2, box.width(), box.height() * 0.4);
+        const QImage image = PhotoImageLoader().decodeRegion(m_analysis.photos[photoIndex].file.path, band);
+        return image.scaled(cellSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
 
     std::optional<qsizetype> wholeFrameBest(const QList<qsizetype>& indexes) const
     {
@@ -614,16 +699,11 @@ private:
 
     QImage largestEyeBand(qsizetype photoIndex, const QSize& cellSize) const
     {
-        // The eye band of the leftmost main face, at the width of a cell.
-        const PhotoRecord& photo = m_analysis.photos[photoIndex];
-        const int side = SharpnessEstimator::analyzedLongSide;
-        const FaceAnalyzer analyzer;
-        const QImage image = PhotoImageLoader().decodeScaled(photo.file.path, QSize(side, side));
-        const QList<DetectedFace> faces = analyzer.mainFaces(FaceDetector().detect(image));
-        if (faces.isEmpty())
+        // The eyes of the leftmost stored face, at the width of a cell.
+        const std::optional<FaceAnalysis>& analysis = m_analysis.photos[photoIndex].faces;
+        if (!analysis || analysis->faces.isEmpty())
             return {};
-        const QImage band = PhotoImageLoader().decodeRegion(photo.file.path, analyzer.eyeBand(faces.first(), image.size()));
-        return band.scaled(cellSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        return approximateEyeBand(photoIndex, analysis->faces.first().box, cellSize);
     }
 };
 
@@ -646,9 +726,13 @@ int main(int argc, char* argv[])
     const QCommandLineOption sharpnessGroupsOption("sharpness-groups", "Group numbers shown in the sharpness sheet.", "list",
                                                    "11,40,62,120,200,300,450,600");
     const QCommandLineOption facesOption("faces-sheet", "Write the eye bands of groups whose face suggestion differs to <file>.", "file");
+    const QCommandLineOption eyesOption("eyes-sheet", "Write the eyes of the faces of grouped photos, ordered by --eyes-sort, to <file>.", "file");
+    const QCommandLineOption eyesSortOption("eyes-sort", "Order of the eyes sheet: openness, brightness or tint.", "measure",
+                                            "openness");
+    const QCommandLineOption blinksOption("blinks-sheet", "Write the eye bands of groups with closed eyes to <file>.", "file");
     const QCommandLineOption facesGroupsOption("faces-groups", "Most groups shown in the faces sheet.", "count", "12");
     parser.addOptions({sheetOption, distancesOption, sheetMeasureOption, gapOption, sharpnessOption, sharpnessGroupsOption,
-                       facesOption, facesGroupsOption});
+                       facesOption, facesGroupsOption, eyesOption, eyesSortOption, blinksOption});
     parser.process(application);
     if (parser.positionalArguments().isEmpty())
         parser.showHelp(1);
@@ -669,6 +753,15 @@ int main(int argc, char* argv[])
            << " ms\n";
     output << "Analysis (list + metadata + duplicates + hashes + grouping): " << timer.elapsed() << " ms\n";
     FolderReport(analysis).print(output);
+    if (parser.isSet(blinksOption)) {
+        const FaceStudy faces(analysis);
+        faces.writeSheet(parser.value(blinksOption), faces.blinkGroups(output).mid(0, parser.value(facesGroupsOption).toInt()), output);
+        return 0;
+    }
+    if (parser.isSet(eyesOption)) {
+        FaceStudy(analysis).writeEyesSheet(parser.value(eyesOption), parser.value(eyesSortOption), output);
+        return 0;
+    }
     if (parser.isSet(facesOption)) {
         const FaceStudy faces(analysis);
         faces.measureTiming(output);

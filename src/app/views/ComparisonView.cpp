@@ -1,6 +1,7 @@
 #include "views/ComparisonView.h"
 
 #include "comparison/BestPhotoPicker.h"
+#include "comparison/BlinkFinder.h"
 #include "culling/CullingSession.h"
 #include "widgets/TileOverlayPainter.h"
 
@@ -513,6 +514,7 @@ TileOverlay ComparisonView::overlay(const Tile& tile, std::optional<qsizetype> s
         overlay.comparesFaces = BestPhotoPicker::comparesFaces(m_photos, m_selection.photoIndexes());
         overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(photo, m_photos[*suggestedPhoto], overlay.comparesFaces);
     }
+    overlay.hasClosedEyes = BlinkFinder::photosWithClosedEyes(m_photos, m_selection.photoIndexes()).contains(tile.photoIndex);
     overlay.zoomPercent = zoomPercent(tile);
     return overlay;
 }

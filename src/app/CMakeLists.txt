@@ -31,6 +31,8 @@ qt_add_executable(PhotoDuel WIN32
     widgets/ChipPainter.h
     widgets/EmptyStateView.cpp
     widgets/EmptyStateView.h
+    widgets/FaceIconPainter.cpp
+    widgets/FaceIconPainter.h
     widgets/GroupItemDelegate.cpp
     widgets/GroupItemDelegate.h
     widgets/HeaderBar.cpp

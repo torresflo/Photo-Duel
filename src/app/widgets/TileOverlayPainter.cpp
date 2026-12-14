@@ -2,6 +2,9 @@
 
 #include "theme/Theme.h"
 #include "widgets/ChipPainter.h"
+#include "widgets/FaceIconPainter.h"
+
+#include <QCoreApplication>
 
 #include <QPainter>
 #include <QPalette>
@@ -98,8 +101,27 @@ void TileOverlayPainter::paintTopChips(const QRect& imageRect, const TileOverlay
     }
     if (overlay.isLocked) {
         const QString text = "🔒";
-        ChipPainter::paint(m_painter, QRect(position, ChipPainter::size(m_painter.fontMetrics(), text)), text, chipStyle());
+        const QRect rect(position, ChipPainter::size(m_painter.fontMetrics(), text));
+        ChipPainter::paint(m_painter, rect, text, chipStyle());
+        position.rx() += rect.width() + margin / 2;
     }
+    if (overlay.hasClosedEyes)
+        paintClosedEyesChip(position);
+}
+
+void TileOverlayPainter::paintClosedEyesChip(const QPoint& position)
+{
+    // The face icon with lowered lids, then its label, on one warning chip.
+    const QString text = QCoreApplication::translate("TileOverlayPainter", "Eyes closed");
+    const QFontMetrics metrics = m_painter.fontMetrics();
+    const QSize textSize = ChipPainter::size(metrics, text);
+    const int iconSide = textSize.height() - 4;
+    const QRect rect(position, QSize(textSize.width() + iconSide + 2, textSize.height()));
+    ChipPainter::paint(m_painter, rect, QString(), warningChipStyle());
+    FaceIconPainter::paint(m_painter, QRectF(rect.left() + 5, rect.top() + 2, iconSide, iconSide), Qt::white,
+                           FaceIconPainter::Eyes::Closed);
+    m_painter.setPen(Qt::white);
+    m_painter.drawText(rect.adjusted(iconSide + 2, 0, 0, 0), Qt::AlignCenter, text);
 }
 
 void TileOverlayPainter::paintDecisionBadge(const QRect& imageRect, Decision decision, double scale)
@@ -125,9 +147,11 @@ void TileOverlayPainter::paintInformation(const QRect& imageRect, const TileOver
 {
     const QFontMetrics metrics = m_painter.fontMetrics();
     const int padding = 6;
-    const QString sharpnessText = overlay.relativeSharpness ? sharpnessLabel(overlay) : QString();
+    const QString sharpnessText = overlay.relativeSharpness ? QString("%1 %").arg(qRound(*overlay.relativeSharpness * 100)) : QString();
+    const int iconSide = metrics.height() + padding - 4;
+    const int iconWidth = overlay.comparesFaces ? iconSide + padding : 0;
     const int sharpnessWidth = overlay.relativeSharpness
-                                   ? 2 * padding + sharpnessBarWidth + padding / 2 + metrics.horizontalAdvance(sharpnessText)
+                                   ? 2 * padding + iconWidth + sharpnessBarWidth + padding / 2 + metrics.horizontalAdvance(sharpnessText)
                                    : 0;
     const int availableTextWidth = imageRect.width() - 2 * margin - 2 * padding - sharpnessWidth;
     const QString text = metrics.elidedText(informationText(overlay), Qt::ElideMiddle, availableTextWidth);
@@ -142,18 +166,15 @@ void TileOverlayPainter::paintInformation(const QRect& imageRect, const TileOver
     m_painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, text);
     if (!overlay.relativeSharpness)
         return;
-    const QRect bar(textRect.right() + 2 * padding, pill.center().y() - sharpnessBarHeight / 2 + 1, sharpnessBarWidth,
-                    sharpnessBarHeight);
+    if (overlay.comparesFaces)
+        FaceIconPainter::paint(m_painter, QRectF(textRect.right() + 2 * padding, pill.top() + 2, iconSide, iconSide), Qt::white,
+                               FaceIconPainter::Eyes::Open);
+    const QRect bar(textRect.right() + 2 * padding + iconWidth, pill.center().y() - sharpnessBarHeight / 2 + 1,
+                    sharpnessBarWidth, sharpnessBarHeight);
     paintSharpnessBar(bar, *overlay.relativeSharpness);
     const QRect percentRect(bar.right() + padding / 2, pill.top(), pill.right() - padding - bar.right(), pill.height());
     m_painter.setPen(Qt::white);
     m_painter.drawText(percentRect, Qt::AlignRight | Qt::AlignVCenter, sharpnessText);
-}
-
-QString TileOverlayPainter::sharpnessLabel(const TileOverlay& overlay) const
-{
-    const QString percent = QString("%1 %").arg(qRound(*overlay.relativeSharpness * 100));
-    return overlay.comparesFaces ? QString("☺ %1").arg(percent) : percent;
 }
 
 void TileOverlayPainter::paintSharpnessBar(const QRect& rect, double relativeSharpness)
@@ -171,6 +192,12 @@ void TileOverlayPainter::paintSharpnessBar(const QRect& rect, double relativeSha
 ChipPainter::Style TileOverlayPainter::chipStyle()
 {
     return ChipPainter::Style{QColor(0, 0, 0, 160), QColor(255, 255, 255, 90), Qt::white};
+}
+
+ChipPainter::Style TileOverlayPainter::warningChipStyle()
+{
+    const QColor orange(234, 88, 12);
+    return ChipPainter::Style{orange, orange, Qt::white};
 }
 
 ChipPainter::Style TileOverlayPainter::suggestionChipStyle()

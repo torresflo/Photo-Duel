@@ -1,18 +1,27 @@
 #include "comparison/BestPhotoPicker.h"
 
+#include "comparison/BlinkFinder.h"
+
 #include <algorithm>
 
 std::optional<qsizetype> BestPhotoPicker::bestPhoto(const QList<PhotoRecord>& photos,
                                                     const QList<qsizetype>& photoIndexes)
 {
-    // A suggestion is only made once every photo of the group has been scored.
+    // A suggestion is only made once every photo of the group has been scored, and never on closed eyes
+    // unless every photo has them.
     const bool facesCompared = comparesFaces(photos, photoIndexes);
+    const bool isScored = std::all_of(photoIndexes.cbegin(), photoIndexes.cend(), [&](qsizetype photoIndex) {
+        return sharpness(photos[photoIndex], facesCompared).has_value();
+    });
+    if (!isScored)
+        return std::nullopt;
+    const QSet<qsizetype> closedEyes = BlinkFinder::photosWithClosedEyes(photos, photoIndexes);
+    const bool everyPhotoHasClosedEyes = closedEyes.size() == photoIndexes.size();
     std::optional<qsizetype> best;
     for (const qsizetype photoIndex : photoIndexes) {
-        const std::optional<double> score = sharpness(photos[photoIndex], facesCompared);
-        if (!score)
-            return std::nullopt;
-        if (!best || *score > *sharpness(photos[*best], facesCompared))
+        if (closedEyes.contains(photoIndex) && !everyPhotoHasClosedEyes)
+            continue;
+        if (!best || *sharpness(photos[photoIndex], facesCompared) > *sharpness(photos[*best], facesCompared))
             best = photoIndex;
     }
     return best;

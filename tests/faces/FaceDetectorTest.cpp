@@ -77,6 +77,35 @@ private slots:
         QVERIFY(QRectF(0, 0, 1, 1).contains(band));
     }
 
+    void eyeOpennessIsTheLidOpeningOverTheEyeWidth()
+    {
+        // Mesh indexes: right eye 33, 160, 158, 133, 153, 144; left eye 362, 385, 387, 263, 373, 380.
+        QList<QPointF> landmarks(FaceLandmarker::landmarkCount);
+        const auto placeEye = [&landmarks](const std::array<int, 6>& eye, double left, double opening) {
+            landmarks[eye[0]] = QPointF(left, 50);
+            landmarks[eye[3]] = QPointF(left + 40, 50);
+            landmarks[eye[1]] = QPointF(left + 13, 50 - opening / 2);
+            landmarks[eye[5]] = QPointF(left + 13, 50 + opening / 2);
+            landmarks[eye[2]] = QPointF(left + 27, 50 - opening / 2);
+            landmarks[eye[4]] = QPointF(left + 27, 50 + opening / 2);
+        };
+        placeEye({33, 160, 158, 133, 153, 144}, 20, 12);
+        placeEye({362, 385, 387, 263, 373, 380}, 120, 4);
+
+        QCOMPARE(FaceAnalyzer::eyeOpenness(landmarks), (12.0 / 40.0 + 4.0 / 40.0) / 2.0);
+        QCOMPARE(FaceAnalyzer::eyeOpenness({}), 0.0);
+    }
+
+    void meshAreaSurroundsTheFace()
+    {
+        const DetectedFace detected = face(QRectF(0.4, 0.3, 0.1, 0.15));
+        const QRectF area = FaceAnalyzer().meshArea(detected, QSizeF(1000, 1000));
+
+        QVERIFY(area.contains(detected.box));
+        QCOMPARE(area.width(), 0.15 * 1.5);
+        QVERIFY(QRectF(0, 0, 1, 1).contains(FaceAnalyzer().meshArea(face(QRectF(0.0, 0.0, 0.2, 0.2)), QSizeF(1000, 1000))));
+    }
+
     void eyeBandStaysInsideThePhoto()
     {
         const QRectF band = FaceAnalyzer().eyeBand(face(QRectF(-0.05, -0.1, 0.2, 0.3)), QSizeF(1200, 800));

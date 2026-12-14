@@ -26,6 +26,7 @@ struct TileOverlay
     double offsetSeconds = 0.0;
     std::optional<double> relativeSharpness;
     bool comparesFaces = false;
+    bool hasClosedEyes = false;
     std::optional<int> zoomPercent;
 };
 
@@ -60,10 +61,11 @@ private:
     void paintZoomChip(const QRect& imageRect, int zoomPercent);
     void paintDecisionBadge(const QRect& imageRect, Decision decision, double scale);
     void paintInformation(const QRect& imageRect, const TileOverlay& overlay);
-    QString sharpnessLabel(const TileOverlay& overlay) const;
+    void paintClosedEyesChip(const QPoint& position);
     void paintSharpnessBar(const QRect& rect, double relativeSharpness);
     static ChipPainter::Style chipStyle();
     static ChipPainter::Style suggestionChipStyle();
+    static ChipPainter::Style warningChipStyle();
     static QColor informationBackground(Decision decision);
     static QString informationText(const TileOverlay& overlay);
 };

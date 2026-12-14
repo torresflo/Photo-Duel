@@ -10,6 +10,9 @@ struct FaceRegion
 {
     QRectF box;
     double sharpness = 0.0;
+    double eyeOpenness = 0.0;
+    double eyeBrightness = 0.0;
+    double eyeTint = 0.0;
 
     bool operator==(const FaceRegion& other) const = default;
 };
@@ -27,5 +30,5 @@ public:
     bool operator==(const FaceAnalysis& other) const = default;
 
 private:
-    static constexpr qsizetype valuesPerFace = 5;
+    static constexpr qsizetype valuesPerFace = 8;
 };
