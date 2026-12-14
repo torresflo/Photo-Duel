@@ -12,8 +12,9 @@
 #include <QFileInfo>
 #include <QtConcurrent>
 
-FolderAnalyzer::FolderAnalyzer(const GroupingParameters& parameters)
+FolderAnalyzer::FolderAnalyzer(const GroupingParameters& parameters, bool analyzesFaces)
     : m_parameters(parameters)
+    , m_analyzesFaces(analyzesFaces)
 {
 }
 
@@ -146,8 +147,10 @@ void FolderAnalyzer::scorePhotos(QList<PhotoRecord>& photos, const QList<PhotoGr
     QList<qsizetype> groupedPhotos;
     for (const PhotoGroup& group : groups)
         groupedPhotos.append(group.photoIndexes);
-    const FaceAnalyzer faceAnalyzer;
-    const FaceAnalyzer* availableFaceAnalyzer = faceAnalyzer.isValid() ? &faceAnalyzer : nullptr;
+    std::optional<FaceAnalyzer> faceAnalyzer;
+    if (m_analyzesFaces)
+        faceAnalyzer.emplace();
+    const FaceAnalyzer* availableFaceAnalyzer = faceAnalyzer && faceAnalyzer->isValid() ? &*faceAnalyzer : nullptr;
     for (qsizetype start = 0; start < groupedPhotos.size() && !isStopRequested(callbacks); start += photosPerBatch) {
         const QHash<qsizetype, PhotoScores> scores
             = computeMissingScores(photos, groupedPhotos.mid(start, photosPerBatch), availableFaceAnalyzer);
@@ -175,7 +178,8 @@ QHash<qsizetype, PhotoScores> FolderAnalyzer::computeMissingScores(QList<PhotoRe
         if (!scores[position])
             continue;
         photos[missing[position]].sharpness = scores[position]->sharpness;
-        photos[missing[position]].faces = scores[position]->faces;
+        if (scores[position]->faces)
+            photos[missing[position]].faces = scores[position]->faces;
         computed.insert(missing[position], *scores[position]);
     }
     return computed;

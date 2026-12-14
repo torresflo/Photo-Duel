@@ -34,6 +34,7 @@ public:
     const QList<qsizetype>& photoIndexes() const;
     std::optional<qsizetype> currentPhotoIndex() const;
     std::optional<qsizetype> championPhotoIndex() const;
+    std::optional<qsizetype> suggestedPhotoIndex() const;
     void selectPhoto(qsizetype photoIndex);
     void selectNextPhoto();
     void selectPreviousPhoto();
@@ -46,6 +47,7 @@ public:
     void resetZoom();
     bool isZoomed() const;
     void setOverlaysVisible(bool visible);
+    void setFaceParameters(const FaceParameters& parameters);
 
 signals:
     void currentPhotoChanged(qsizetype photoIndex, qsizetype position, qsizetype count);

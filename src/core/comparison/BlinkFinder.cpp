@@ -2,14 +2,18 @@
 
 #include <QLineF>
 
-QSet<qsizetype> BlinkFinder::photosWithClosedEyes(const QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes)
+QSet<qsizetype> BlinkFinder::photosWithClosedEyes(const QList<PhotoRecord>& photos, const QList<qsizetype>& photoIndexes,
+                                                  const FaceParameters& parameters)
 {
     QSet<qsizetype> closed;
+    if (!parameters.analyzesFaces || !parameters.flagsClosedEyes)
+        return closed;
+    const double maximumOpennessRatio = parameters.closedEyesOpeningPercent / 100.0;
     for (const qsizetype photoIndex : photoIndexes) {
         if (!photos[photoIndex].faces)
             continue;
         for (const FaceRegion& face : photos[photoIndex].faces->faces) {
-            if (hasClosedEyes(face, photos, photoIndexes)) {
+            if (hasClosedEyes(face, photos, photoIndexes, maximumOpennessRatio)) {
                 closed.insert(photoIndex);
                 break;
             }
@@ -25,7 +29,7 @@ bool BlinkFinder::areEyesVisible(const FaceRegion& face)
 }
 
 bool BlinkFinder::hasClosedEyes(const FaceRegion& face, const QList<PhotoRecord>& photos,
-                                const QList<qsizetype>& photoIndexes)
+                                const QList<qsizetype>& photoIndexes, double maximumOpennessRatio)
 {
     // Eyes count as closed against the same face in the other photos of the group: someone who squints
     // or wears sunglasses in every photo is not blinking.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "faces/FaceParameters.h"
 #include "grouping/GroupingParameters.h"
 #include "theme/Theme.h"
 
@@ -21,6 +22,8 @@ public:
     static void setThemeMode(Theme::Mode mode);
     static GroupingParameters groupingParameters();
     static void setGroupingParameters(const GroupingParameters& parameters);
+    static FaceParameters faceParameters();
+    static void setFaceParameters(const FaceParameters& parameters);
 
 private:
     static constexpr auto lastFolderKey = "lastFolder";

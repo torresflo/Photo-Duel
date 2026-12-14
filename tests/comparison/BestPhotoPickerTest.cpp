@@ -106,6 +106,34 @@ private slots:
         scored[1].faces->faces.first().eyeOpenness = 0.1;
         QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(0));
     }
+
+    void wholeFrameDecidesWhenFacesAreNotJudged()
+    {
+        const QList<PhotoRecord> scored = photosWithFaces({50.0, 10.0}, {1.0, 5.0});
+        FaceParameters parameters;
+        parameters.judgesSharpnessOnFaces = false;
+        QVERIFY(!BestPhotoPicker::comparesFaces(scored, {0, 1}, parameters));
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, parameters), qsizetype(0));
+    }
+
+    void closedEyesCanBeSuggestedWhenNotFlagged()
+    {
+        QList<PhotoRecord> scored = photosWithFaces({10.0, 10.0}, {9.0, 5.0});
+        scored[0].faces->faces.first().eyeOpenness = 0.1;
+        FaceParameters parameters;
+        parameters.flagsClosedEyes = false;
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, parameters), qsizetype(0));
+    }
+
+    void storedFacesAreIgnoredWhenAnalysisIsOff()
+    {
+        QList<PhotoRecord> scored = photosWithFaces({20.0, 10.0}, {1.0, 5.0});
+        scored[0].faces->faces.first().eyeOpenness = 0.1;
+        FaceParameters parameters;
+        parameters.analyzesFaces = false;
+        QVERIFY(!BestPhotoPicker::comparesFaces(scored, {0, 1}, parameters));
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, parameters), qsizetype(0));
+    }
 };
 
 QTEST_GUILESS_MAIN(BestPhotoPickerTest)

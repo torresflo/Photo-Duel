@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 
+#include "faces/FaceSettings.h"
 #include "grouping/GroupingSettings.h"
 
 #include <QSettings>
@@ -64,4 +65,16 @@ void AppSettings::setGroupingParameters(const GroupingParameters& parameters)
 {
     QSettings settings;
     GroupingSettings(settings).save(parameters);
+}
+
+FaceParameters AppSettings::faceParameters()
+{
+    QSettings settings;
+    return FaceSettings(settings).load();
+}
+
+void AppSettings::setFaceParameters(const FaceParameters& parameters)
+{
+    QSettings settings;
+    FaceSettings(settings).save(parameters);
 }

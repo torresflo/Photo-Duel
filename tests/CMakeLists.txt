@@ -37,6 +37,7 @@ add_photo_duel_test(loading PhotoImageCacheTest)
 
 add_photo_duel_test(faces FaceAnalysisTest)
 add_photo_duel_test(faces FaceDetectorTest)
+add_photo_duel_test(faces FaceSettingsTest)
 
 add_photo_duel_test(culling DecisionStoreTest)
 add_photo_duel_test(culling CullingSessionTest)

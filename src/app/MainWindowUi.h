@@ -68,6 +68,7 @@ public:
     QAction* hintBarAction = nullptr;
     QAction* fullScreenAction = nullptr;
     QAction* groupingSettingsAction = nullptr;
+    QAction* faceSettingsAction = nullptr;
     QActionGroup* themeActions = nullptr;
     QAction* keyboardShortcutsAction = nullptr;
     QAction* aboutAction = nullptr;

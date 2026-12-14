@@ -1,7 +1,6 @@
 #include "controllers/DecisionController.h"
 
 #include "CountText.h"
-#include "comparison/BestPhotoPicker.h"
 #include "culling/CullingSession.h"
 #include "culling/DecisionCommand.h"
 #include "views/ComparisonView.h"
@@ -10,13 +9,11 @@
 
 #include <QUndoStack>
 
-DecisionController::DecisionController(CullingSession& session, QUndoStack& undoStack, const QList<PhotoRecord>& photos,
-                                       ComparisonView& comparisonView, GroupListPanel& groupListPanel, Toast& toast,
-                                       QObject* parent)
+DecisionController::DecisionController(CullingSession& session, QUndoStack& undoStack, ComparisonView& comparisonView,
+                                       GroupListPanel& groupListPanel, Toast& toast, QObject* parent)
     : QObject(parent)
     , m_session(session)
     , m_undoStack(undoStack)
-    , m_photos(photos)
     , m_comparisonView(comparisonView)
     , m_groupListPanel(groupListPanel)
     , m_toast(toast)
@@ -64,7 +61,7 @@ void DecisionController::keepOnlyPhoto(qsizetype position)
 
 void DecisionController::keepSuggestedPhoto()
 {
-    const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(m_photos, m_comparisonView.photoIndexes());
+    const std::optional<qsizetype> best = m_comparisonView.suggestedPhotoIndex();
     if (!best) {
         m_toast.showMessage(tr("No suggestion yet: sharpness is still being scored"));
         return;

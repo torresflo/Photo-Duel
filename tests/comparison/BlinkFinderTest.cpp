@@ -62,6 +62,26 @@ private slots:
         QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}).isEmpty());
     }
 
+    void openingPercentSetsHowNarrowIsClosed()
+    {
+        const QList<PhotoRecord> photos{photo({{m_left, 0.30}}), photo({{m_left, 0.18}})};
+        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0, 1}), QSet<qsizetype>{1});
+        FaceParameters stricter;
+        stricter.closedEyesOpeningPercent = 55;
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, stricter).isEmpty());
+    }
+
+    void nothingIsFlaggedWhenTurnedOff()
+    {
+        const QList<PhotoRecord> photos{photo({{m_left, 0.30}}), photo({{m_left, 0.05}})};
+        FaceParameters notFlagged;
+        notFlagged.flagsClosedEyes = false;
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, notFlagged).isEmpty());
+        FaceParameters notAnalyzed;
+        notAnalyzed.analyzesFaces = false;
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, notAnalyzed).isEmpty());
+    }
+
     void photosWithoutFacesAreNeverClosed()
     {
         QList<PhotoRecord> photos{photo({}), photo({{m_left, 0.05}})};

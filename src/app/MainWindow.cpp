@@ -9,6 +9,7 @@
 #include "controllers/DecisionController.h"
 #include "culling/CullingSession.h"
 #include "culling/DecisionStore.h"
+#include "dialogs/FaceDialog.h"
 #include "dialogs/GroupingDialog.h"
 #include "dialogs/ShortcutDialog.h"
 #include "filemanager/FileManager.h"
@@ -56,8 +57,8 @@ MainWindow::MainWindow(QWidget* parent)
     m_undoStack = new QUndoStack(this);
     m_ui = std::make_unique<MainWindowUi>(*this, *m_undoStack, m_analysis.photos, *m_images, *m_coverThumbnails,
                                           *m_session);
-    m_decisionController = new DecisionController(*m_session, *m_undoStack, m_analysis.photos, *m_ui->comparisonView,
-                                                  *m_ui->groupListPanel, *m_ui->toast, this);
+    m_decisionController = new DecisionController(*m_session, *m_undoStack, *m_ui->comparisonView, *m_ui->groupListPanel,
+                                                  *m_ui->toast, this);
 
     connectFileActions();
     connectEditActions();
@@ -128,10 +129,7 @@ void MainWindow::connectViewActions()
                 [view, mode] { view->setViewMode(static_cast<ViewMode>(mode)); });
     connect(m_ui->lockPhotoAction, &QAction::triggered, view, &ComparisonView::lockCurrentPhoto);
     connect(m_ui->actualSizeAction, &QAction::triggered, view, &ComparisonView::toggleActualSize);
-    connect(m_ui->faceZoomAction, &QAction::triggered, this, [this, view] {
-        if (!view->zoomToNextFace())
-            m_ui->toast->showMessage(tr("No face found in this photo"));
-    });
+    connect(m_ui->faceZoomAction, &QAction::triggered, this, &MainWindow::zoomToNextFace);
     connect(m_ui->fitOrExitFullScreenAction, &QAction::triggered, this, &MainWindow::fitOrExitFullScreen);
     connect(m_ui->showToDoAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::ToDo); });
     connect(m_ui->showDoneAction, &QAction::triggered, groups, [groups] { groups->setFilter(GroupFilterModel::Filter::Done); });
@@ -140,6 +138,7 @@ void MainWindow::connectViewActions()
     connect(m_ui->hintBarAction, &QAction::toggled, this, &MainWindow::setHintBarVisible);
     connect(m_ui->fullScreenAction, &QAction::toggled, this, &MainWindow::setFullScreen);
     connect(m_ui->groupingSettingsAction, &QAction::triggered, this, &MainWindow::showGroupingSettings);
+    connect(m_ui->faceSettingsAction, &QAction::triggered, this, &MainWindow::showFaceSettings);
     connect(m_ui->themeActions, &QActionGroup::triggered, this,
             [this](QAction* action) { setThemeMode(static_cast<Theme::Mode>(action->data().toInt())); });
 }
@@ -184,7 +183,7 @@ void MainWindow::openFolder(const QString& folderPath)
     m_ui->pages->setCurrentWidget(m_ui->workspace);
     m_analysis.folderPath = folderPath;
     m_pendingFocusPhoto.reset();
-    m_analysisRunner->analyze(folderPath, m_parameters);
+    m_analysisRunner->analyze(folderPath, m_parameters, m_faceParameters.analyzesFaces);
     updateEmptyState();
 }
 
@@ -217,6 +216,8 @@ void MainWindow::restoreSettings()
     // The saved state includes a handle width, so the thin handle is set after restoring it.
     m_ui->splitter->setHandleWidth(1);
     m_parameters = AppSettings::groupingParameters();
+    m_faceParameters = AppSettings::faceParameters();
+    m_ui->comparisonView->setFaceParameters(m_faceParameters);
     m_ui->hintBarAction->setChecked(AppSettings::showsShortcutHints());
     m_ui->fullScreenAction->setChecked(isFullScreen());
     setThemeMode(AppSettings::themeMode());
@@ -316,8 +317,27 @@ void MainWindow::regroup(const GroupingParameters& parameters)
     m_ui->groupListPanel->clearGroups();
     m_analysis.groups.clear();
     m_ui->header->setStatus(tr("%1 photos · regrouping…").arg(m_analysis.photos.size()));
-    m_analysisRunner->regroup(m_analysis, parameters);
+    m_analysisRunner->regroup(m_analysis, parameters, m_faceParameters.analyzesFaces);
     updateEmptyState();
+}
+
+void MainWindow::setFaceParameters(const FaceParameters& parameters)
+{
+    const bool analysisChanged = parameters.analyzesFaces != m_faceParameters.analyzesFaces;
+    m_faceParameters = parameters;
+    AppSettings::setFaceParameters(parameters);
+    m_ui->comparisonView->setFaceParameters(parameters);
+    // Turned on, the faces still missing are scored; turned off, a running analysis stops scoring them.
+    if (analysisChanged && (parameters.analyzesFaces || m_analysisRunner->isRunning()))
+        regroup(m_parameters);
+}
+
+void MainWindow::zoomToNextFace()
+{
+    if (!m_faceParameters.analyzesFaces)
+        m_ui->toast->showMessage(tr("Face analysis is off in Face Settings"));
+    else if (!m_ui->comparisonView->zoomToNextFace())
+        m_ui->toast->showMessage(tr("No face found in this photo"));
 }
 
 void MainWindow::revealPendingFocus()
@@ -382,6 +402,13 @@ void MainWindow::showGroupingSettings()
 {
     GroupingDialog dialog(m_parameters, this);
     connect(&dialog, &GroupingDialog::parametersChanged, this, &MainWindow::regroup);
+    dialog.exec();
+}
+
+void MainWindow::showFaceSettings()
+{
+    FaceDialog dialog(m_faceParameters, this);
+    connect(&dialog, &FaceDialog::parametersChanged, this, &MainWindow::setFaceParameters);
     dialog.exec();
 }
 

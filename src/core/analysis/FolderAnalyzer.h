@@ -43,7 +43,7 @@ struct AnalysisCallbacks
 class FolderAnalyzer
 {
 public:
-    explicit FolderAnalyzer(const GroupingParameters& parameters = {});
+    explicit FolderAnalyzer(const GroupingParameters& parameters = {}, bool analyzesFaces = true);
 
     FolderAnalysis analyze(const QString& folderPath, const AnalysisCallbacks& callbacks = {}) const;
     FolderAnalysis regroup(FolderAnalysis analysis, const AnalysisCallbacks& callbacks = {}) const;
@@ -52,6 +52,7 @@ private:
     static constexpr qsizetype photosPerBatch = 64;
 
     GroupingParameters m_parameters;
+    bool m_analyzesFaces = true;
 
     void groupAndScore(FolderAnalysis& analysis, const AnalysisCallbacks& callbacks,
                        const std::function<void()>& storeProgress) const;

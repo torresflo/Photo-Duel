@@ -36,6 +36,9 @@ add_library(PhotoDuelCore STATIC
     faces/FaceDetector.h
     faces/FaceLandmarker.cpp
     faces/FaceLandmarker.h
+    faces/FaceParameters.h
+    faces/FaceSettings.cpp
+    faces/FaceSettings.h
     faces/InferenceSession.cpp
     faces/InferenceSession.h
     grouping/DisjointSet.cpp

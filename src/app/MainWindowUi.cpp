@@ -123,6 +123,7 @@ void MainWindowUi::createViewMenu()
     fullScreenAction->setShortcut(Qt::Key_F11);
     viewMenu->addSeparator();
     groupingSettingsAction = addShortcutAction(*viewMenu, tr("Grouping Settings…"), {Qt::Key_S});
+    faceSettingsAction = addShortcutAction(*viewMenu, tr("Face Settings…"), {Qt::SHIFT | Qt::Key_E});
     createThemeMenu(*viewMenu);
     duelActions.append(lockPhotoAction);
     groupActions << actualSizeAction << faceZoomAction << overlaysAction;

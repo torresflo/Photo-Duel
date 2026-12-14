@@ -1,6 +1,5 @@
 #pragma once
 
-#include "analysis/PhotoRecord.h"
 #include "culling/Decision.h"
 
 #include <QHash>
@@ -17,9 +16,8 @@ class DecisionController : public QObject
     Q_OBJECT
 
 public:
-    DecisionController(CullingSession& session, QUndoStack& undoStack, const QList<PhotoRecord>& photos,
-                       ComparisonView& comparisonView, GroupListPanel& groupListPanel, Toast& toast,
-                       QObject* parent = nullptr);
+    DecisionController(CullingSession& session, QUndoStack& undoStack, ComparisonView& comparisonView,
+                       GroupListPanel& groupListPanel, Toast& toast, QObject* parent = nullptr);
 
     void decideCurrentPhoto(Decision decision);
     void cycleCurrentDecision();
@@ -35,7 +33,6 @@ public:
 private:
     CullingSession& m_session;
     QUndoStack& m_undoStack;
-    const QList<PhotoRecord>& m_photos;
     ComparisonView& m_comparisonView;
     GroupListPanel& m_groupListPanel;
     Toast& m_toast;

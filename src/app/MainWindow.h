@@ -1,6 +1,7 @@
 #pragma once
 
 #include "analysis/FolderAnalyzer.h"
+#include "faces/FaceParameters.h"
 #include "grouping/GroupingParameters.h"
 #include "theme/Theme.h"
 #include "views/ComparisonView.h"
@@ -46,6 +47,7 @@ private:
     DecisionController* m_decisionController = nullptr;
     FolderAnalysis m_analysis;
     GroupingParameters m_parameters;
+    FaceParameters m_faceParameters;
     std::optional<qsizetype> m_pendingFocusPhoto;
 
     void connectFileActions();
@@ -70,10 +72,13 @@ private:
     QString droppedFolder(const QDropEvent& event) const;
     void showCurrentPhotoInFileManager();
     void showGroupingSettings();
+    void showFaceSettings();
     void showKeyboardShortcuts();
     void showAbout();
     void stopAnalysis();
     void regroup(const GroupingParameters& parameters);
+    void setFaceParameters(const FaceParameters& parameters);
+    void zoomToNextFace();
     void revealPendingFocus();
     bool revealPhoto(qsizetype photoIndex);
     void selectGroupNearPhoto(qsizetype photoIndex);

@@ -61,6 +61,11 @@ std::optional<qsizetype> ComparisonSelection::championPhotoIndex() const
     return m_photoIndexes[m_championPosition];
 }
 
+std::optional<qsizetype> ComparisonSelection::suggestedPhotoIndex() const
+{
+    return BestPhotoPicker::bestPhoto(m_photos, m_photoIndexes, m_faceParameters);
+}
+
 bool ComparisonSelection::hasChallenger() const
 {
     return m_currentPosition != m_championPosition;
@@ -148,6 +153,16 @@ void ComparisonSelection::keepChallengerValid()
         showChallenger(challengerCycle().firstFrom(m_currentPosition));
 }
 
+const FaceParameters& ComparisonSelection::faceParameters() const
+{
+    return m_faceParameters;
+}
+
+void ComparisonSelection::setFaceParameters(const FaceParameters& parameters)
+{
+    m_faceParameters = parameters;
+}
+
 void ComparisonSelection::setBlinking(bool blinking)
 {
     m_isBlinking = blinking;
@@ -172,7 +187,7 @@ qsizetype ComparisonSelection::blinkPartnerPosition() const
 
 qsizetype ComparisonSelection::suggestedPosition() const
 {
-    const std::optional<qsizetype> best = BestPhotoPicker::bestPhoto(m_photos, m_photoIndexes);
+    const std::optional<qsizetype> best = suggestedPhotoIndex();
     return best ? m_photoIndexes.indexOf(*best) : 0;
 }
 

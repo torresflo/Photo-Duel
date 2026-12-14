@@ -54,7 +54,7 @@ private slots:
         QSignalSpy groupsFound(&runner, &AnalysisRunner::groupsFound);
         QSignalSpy finished(&runner, &AnalysisRunner::finished);
 
-        runner.analyze(directory.path(), {});
+        runner.analyze(directory.path(), {}, true);
 
         QVERIFY(runner.isRunning());
         QVERIFY(finished.wait(finishTimeoutMilliseconds));
@@ -80,7 +80,7 @@ private slots:
         wider.splitsByHashDistance = false;
         wider.splitsByColorDifference = false;
 
-        runner.regroup(first, wider);
+        runner.regroup(first, wider, true);
 
         QVERIFY(finished.wait(finishTimeoutMilliseconds));
         QVERIFY(photosRead.isEmpty());
@@ -100,7 +100,7 @@ private slots:
         writeBurstAndIsolatedPhoto(directory);
         AnalysisRunner runner;
         QSignalSpy finished(&runner, &AnalysisRunner::finished);
-        runner.analyze(directory.path(), {});
+        runner.analyze(directory.path(), {}, true);
         QVERIFY(finished.wait(finishTimeoutMilliseconds));
 
         const std::optional<FolderAnalysis> stopped = runner.stop();
@@ -119,8 +119,8 @@ private slots:
         AnalysisRunner runner;
         QSignalSpy finished(&runner, &AnalysisRunner::finished);
 
-        runner.analyze(firstDirectory.path(), {});
-        runner.analyze(secondDirectory.path(), {});
+        runner.analyze(firstDirectory.path(), {}, true);
+        runner.analyze(secondDirectory.path(), {}, true);
 
         QVERIFY(finished.wait(finishTimeoutMilliseconds));
         QTest::qWait(200);

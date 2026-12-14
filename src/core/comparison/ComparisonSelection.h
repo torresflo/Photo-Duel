@@ -3,6 +3,7 @@
 #include "analysis/PhotoRecord.h"
 #include "comparison/ChallengerCycle.h"
 #include "comparison/ViewMode.h"
+#include "faces/FaceParameters.h"
 
 #include <QList>
 
@@ -23,6 +24,7 @@ public:
     qsizetype displayedPosition(qsizetype position) const;
     std::optional<qsizetype> currentPhotoIndex() const;
     std::optional<qsizetype> championPhotoIndex() const;
+    std::optional<qsizetype> suggestedPhotoIndex() const;
     bool hasChallenger() const;
     qsizetype nextPosition() const;
     qsizetype previousPosition() const;
@@ -30,6 +32,7 @@ public:
     ViewMode viewMode() const;
     ViewMode viewModeFor(qsizetype photoCount) const;
     bool canDuel() const;
+    const FaceParameters& faceParameters() const;
 
     void selectPhoto(qsizetype photoIndex);
     void selectNext();
@@ -38,6 +41,7 @@ public:
     void lockCurrentPhoto();
     void keepChallengerValid();
     void setBlinking(bool blinking);
+    void setFaceParameters(const FaceParameters& parameters);
 
 private:
     static constexpr qsizetype minimumDuelPhotoCount = 3;
@@ -49,6 +53,7 @@ private:
     qsizetype m_championPosition = 0;
     ViewMode m_chosenMode = ViewMode::Grid;
     bool m_isBlinking = false;
+    FaceParameters m_faceParameters;
 
     void select(qsizetype position);
     void showChallenger(std::optional<qsizetype> position);

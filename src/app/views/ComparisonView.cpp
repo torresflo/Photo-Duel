@@ -86,6 +86,11 @@ std::optional<qsizetype> ComparisonView::championPhotoIndex() const
     return m_selection.championPhotoIndex();
 }
 
+std::optional<qsizetype> ComparisonView::suggestedPhotoIndex() const
+{
+    return m_selection.suggestedPhotoIndex();
+}
+
 void ComparisonView::selectPhoto(qsizetype photoIndex)
 {
     changeSelection([this, photoIndex] { m_selection.selectPhoto(photoIndex); });
@@ -167,6 +172,12 @@ void ComparisonView::setOverlaysVisible(bool visible)
     update();
 }
 
+void ComparisonView::setFaceParameters(const FaceParameters& parameters)
+{
+    m_selection.setFaceParameters(parameters);
+    update();
+}
+
 void ComparisonView::resetZoom()
 {
     m_zoom = ZoomState{};
@@ -186,7 +197,7 @@ void ComparisonView::paintEvent(QPaintEvent*)
     QPainter painter(this);
     painter.fillRect(rect(), palette().color(QPalette::Window));
     const QList<Tile> visibleTiles = tiles();
-    const std::optional<qsizetype> suggestedPhoto = BestPhotoPicker::bestPhoto(m_photos, m_selection.photoIndexes());
+    const std::optional<qsizetype> suggestedPhoto = m_selection.suggestedPhotoIndex();
     for (const Tile& tile : visibleTiles)
         paintTile(painter, tile, visibleTiles.size(), suggestedPhoto);
     paintNoChallenger(painter);
@@ -511,10 +522,11 @@ TileOverlay ComparisonView::overlay(const Tile& tile, std::optional<qsizetype> s
     overlay.fileName = photo.fileName();
     overlay.offsetSeconds = (photo.timestampMilliseconds() - first.timestampMilliseconds()) / 1000.0;
     if (suggestedPhoto) {
-        overlay.comparesFaces = BestPhotoPicker::comparesFaces(m_photos, m_selection.photoIndexes());
+        overlay.comparesFaces = BestPhotoPicker::comparesFaces(m_photos, m_selection.photoIndexes(), m_selection.faceParameters());
         overlay.relativeSharpness = BestPhotoPicker::relativeSharpness(photo, m_photos[*suggestedPhoto], overlay.comparesFaces);
     }
-    overlay.hasClosedEyes = BlinkFinder::photosWithClosedEyes(m_photos, m_selection.photoIndexes()).contains(tile.photoIndex);
+    overlay.hasClosedEyes = BlinkFinder::photosWithClosedEyes(m_photos, m_selection.photoIndexes(), m_selection.faceParameters())
+                                .contains(tile.photoIndex);
     overlay.zoomPercent = zoomPercent(tile);
     return overlay;
 }

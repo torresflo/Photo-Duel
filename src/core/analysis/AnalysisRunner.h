@@ -18,8 +18,8 @@ public:
     explicit AnalysisRunner(QObject* parent = nullptr);
     ~AnalysisRunner() override;
 
-    void analyze(const QString& folderPath, const GroupingParameters& parameters);
-    void regroup(const FolderAnalysis& analysis, const GroupingParameters& parameters);
+    void analyze(const QString& folderPath, const GroupingParameters& parameters, bool analyzesFaces);
+    void regroup(const FolderAnalysis& analysis, const GroupingParameters& parameters, bool analyzesFaces);
     std::optional<FolderAnalysis> stop();
     bool isRunning() const;
 

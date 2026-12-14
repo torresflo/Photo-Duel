@@ -154,6 +154,21 @@ private slots:
         QVERIFY(!cached["alone.jpg"].faces.has_value());
     }
 
+    void scoresFacesOnlyWhenAnalyzingThem()
+    {
+        QTemporaryDir directory;
+        writeJpeg(directory, "a.jpg", "2026:09:18 12:00:00", 11);
+        writeJpeg(directory, "b.jpg", "2026:09:18 12:00:01", 11, 20);
+
+        const FolderAnalysis withoutFaces = FolderAnalyzer({}, false).analyze(directory.path());
+        QVERIFY(withoutFaces.photos[0].sharpness.has_value());
+        QVERIFY(!withoutFaces.photos[0].faces.has_value());
+
+        const FolderAnalysis withFaces = FolderAnalyzer({}, true).regroup(withoutFaces);
+        QVERIFY(withFaces.photos[0].faces.has_value());
+        QVERIFY(withFaces.photos[1].faces.has_value());
+    }
+
     void regroupAppliesNewParametersWithoutRereading()
     {
         QTemporaryDir directory;

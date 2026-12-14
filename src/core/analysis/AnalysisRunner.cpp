@@ -15,17 +15,17 @@ AnalysisRunner::~AnalysisRunner()
     m_watcher.waitForFinished();
 }
 
-void AnalysisRunner::analyze(const QString& folderPath, const GroupingParameters& parameters)
+void AnalysisRunner::analyze(const QString& folderPath, const GroupingParameters& parameters, bool analyzesFaces)
 {
-    start([folderPath, parameters](const AnalysisCallbacks& callbacks) {
-        return FolderAnalyzer(parameters).analyze(folderPath, callbacks);
+    start([folderPath, parameters, analyzesFaces](const AnalysisCallbacks& callbacks) {
+        return FolderAnalyzer(parameters, analyzesFaces).analyze(folderPath, callbacks);
     });
 }
 
-void AnalysisRunner::regroup(const FolderAnalysis& analysis, const GroupingParameters& parameters)
+void AnalysisRunner::regroup(const FolderAnalysis& analysis, const GroupingParameters& parameters, bool analyzesFaces)
 {
-    start([analysis, parameters](const AnalysisCallbacks& callbacks) {
-        return FolderAnalyzer(parameters).regroup(analysis, callbacks);
+    start([analysis, parameters, analyzesFaces](const AnalysisCallbacks& callbacks) {
+        return FolderAnalyzer(parameters, analyzesFaces).regroup(analysis, callbacks);
     });
 }
 

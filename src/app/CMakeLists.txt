@@ -12,6 +12,8 @@ qt_add_executable(PhotoDuel WIN32
     controllers/ApplyDecisionsFlow.h
     controllers/DecisionController.cpp
     controllers/DecisionController.h
+    dialogs/FaceDialog.cpp
+    dialogs/FaceDialog.h
     dialogs/GroupingDialog.cpp
     dialogs/GroupingDialog.h
     dialogs/ShortcutDialog.cpp
