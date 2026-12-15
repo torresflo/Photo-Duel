@@ -16,8 +16,8 @@ struct FaceLandmarks
 class FaceLandmarker
 {
 public:
-    static constexpr int inputSide = 192;
-    static constexpr qsizetype landmarkCount = 468;
+    static constexpr int inputSide = 256;
+    static constexpr qsizetype landmarkCount = 478;
 
     FaceLandmarker();
 
@@ -25,7 +25,7 @@ public:
     std::optional<FaceLandmarks> landmarks(const QImage& crop) const;
 
 private:
-    static constexpr auto modelPath = ":/faces/models/face_mesh_Nx3x192x192.onnx";
+    static constexpr auto modelPath = ":/faces/models/face_landmarker_Nx3x256x256.onnx";
 
     InferenceSession m_session;
 

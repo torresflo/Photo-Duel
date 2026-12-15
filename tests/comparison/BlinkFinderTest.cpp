@@ -7,86 +7,62 @@ class BlinkFinderTest : public QObject
     Q_OBJECT
 
 private:
-    PhotoRecord photo(const QList<std::pair<QRectF, double>>& faces) const
+    PhotoRecord photo(const QList<double>& opennesses) const
     {
         PhotoRecord record;
         record.sharpness = 10.0;
         record.faces = FaceAnalysis();
-        for (const auto& [box, openness] : faces)
-            record.faces->faces.append(FaceRegion{box, 1.0, openness, 0.6, 0.02});
+        for (qsizetype index = 0; index < opennesses.size(); ++index)
+            record.faces->faces.append(FaceRegion{QRectF(0.1 + index * 0.4, 0.2, 0.2, 0.3), 1.0, opennesses[index], 0.6, 0.02});
         return record;
     }
 
-    const QRectF m_left{0.1, 0.2, 0.2, 0.3};
-    const QRectF m_right{0.6, 0.2, 0.2, 0.3};
+    const FaceParameters m_flagging{.flagsClosedEyes = true};
 
 private slots:
-    void findsEyesClosedInOnePhotoOfTheBurst()
+    void findsEyesOpenedBelowTheThreshold()
     {
-        const QList<PhotoRecord> photos{photo({{m_left, 0.28}}), photo({{m_left, 0.11}}), photo({{m_left, 0.30}})};
-        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0, 1, 2}), QSet<qsizetype>{1});
+        const QList<PhotoRecord> photos{photo({0.30}), photo({0.05}), photo({0.12})};
+        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0, 1, 2}, m_flagging), QSet<qsizetype>{1});
     }
 
-    void ignoresEyesNarrowInEveryPhoto()
+    void thresholdIsAShareOfTheEyeWidth()
     {
-        const QList<PhotoRecord> photos{photo({{m_left, 0.12}}), photo({{m_left, 0.11}}), photo({{m_left, 0.13}})};
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1, 2}).isEmpty());
+        const QList<PhotoRecord> photos{photo({0.12})};
+        FaceParameters wider = m_flagging;
+        wider.closedEyesOpeningPercent = 15;
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0}, m_flagging).isEmpty());
+        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0}, wider), QSet<qsizetype>{0});
     }
 
-    void ignoresSmallDifferencesBetweenOpenEyes()
+    void oneClosedFaceFlagsThePhoto()
     {
-        const QList<PhotoRecord> photos{photo({{m_left, 0.36}}), photo({{m_left, 0.22}})};
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}).isEmpty());
-    }
-
-    void comparesEachFaceWithItself()
-    {
-        // The left face is always narrow, the right one blinks in the second photo.
-        const QList<PhotoRecord> photos{photo({{m_left, 0.12}, {m_right, 0.30}}),
-                                        photo({{m_left, 0.12}, {m_right, 0.10}})};
-        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0, 1}), QSet<qsizetype>{1});
+        const QList<PhotoRecord> photos{photo({0.30, 0.04}), photo({0.30, 0.28})};
+        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, m_flagging), QSet<qsizetype>{0});
     }
 
     void ignoresEyesHiddenBehindSunglasses()
     {
-        QList<PhotoRecord> photos{photo({{m_left, 0.30}}), photo({{m_left, 0.12}}), photo({{m_left, 0.12}})};
-        photos[1].faces->faces.first().eyeBrightness = 0.2;
-        photos[2].faces->faces.first().eyeTint = 0.3;
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1, 2}).isEmpty());
+        QList<PhotoRecord> photos{photo({0.05}), photo({0.05})};
+        photos[0].faces->faces.first().eyeBrightness = 0.2;
+        photos[1].faces->faces.first().eyeTint = 0.3;
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, m_flagging).isEmpty());
     }
 
-    void hiddenEyesAreNotTheReference()
+    void nothingIsFlaggedByDefaultOrWithoutAnalysis()
     {
-        QList<PhotoRecord> photos{photo({{m_left, 0.30}}), photo({{m_left, 0.15}})};
-        photos[0].faces->faces.first().eyeTint = 0.3;
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}).isEmpty());
-    }
-
-    void openingPercentSetsHowNarrowIsClosed()
-    {
-        const QList<PhotoRecord> photos{photo({{m_left, 0.30}}), photo({{m_left, 0.18}})};
-        QCOMPARE(BlinkFinder::photosWithClosedEyes(photos, {0, 1}), QSet<qsizetype>{1});
-        FaceParameters stricter;
-        stricter.closedEyesOpeningPercent = 55;
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, stricter).isEmpty());
-    }
-
-    void nothingIsFlaggedWhenTurnedOff()
-    {
-        const QList<PhotoRecord> photos{photo({{m_left, 0.30}}), photo({{m_left, 0.05}})};
-        FaceParameters notFlagged;
-        notFlagged.flagsClosedEyes = false;
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, notFlagged).isEmpty());
-        FaceParameters notAnalyzed;
+        const QList<PhotoRecord> photos{photo({0.05})};
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0}, FaceParameters{}).isEmpty());
+        FaceParameters notAnalyzed = m_flagging;
         notAnalyzed.analyzesFaces = false;
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, notAnalyzed).isEmpty());
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0}, notAnalyzed).isEmpty());
     }
 
     void photosWithoutFacesAreNeverClosed()
     {
-        QList<PhotoRecord> photos{photo({}), photo({{m_left, 0.05}})};
+        QList<PhotoRecord> photos{photo({})};
         photos.append(PhotoRecord());
-        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1, 2}).isEmpty());
+        QVERIFY(BlinkFinder::photosWithClosedEyes(photos, {0, 1}, m_flagging).isEmpty());
     }
 };
 

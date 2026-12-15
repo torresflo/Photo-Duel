@@ -20,7 +20,7 @@ public:
     void store(const QList<PhotoRecord>& photos);
 
 private:
-    static constexpr int schemaVersion = 7;
+    static constexpr int schemaVersion = 8;
 
     FolderDatabase m_database;
     bool m_open = false;

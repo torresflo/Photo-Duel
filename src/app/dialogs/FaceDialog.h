@@ -25,7 +25,8 @@ signals:
 
 private:
     static constexpr int settleMilliseconds = 120;
-    static constexpr int openingPercentPerStep = 5;
+    static constexpr int minimumOpeningPercent = 6;
+    static constexpr int maximumOpeningPercent = 16;
     static constexpr int sliderMinimumWidth = 200;
 
     QCheckBox* m_analysisCheckBox = nullptr;

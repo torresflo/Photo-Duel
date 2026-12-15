@@ -10,7 +10,7 @@ private slots:
     void bytesRoundTrip()
     {
         FaceAnalysis analysis;
-        analysis.faces.append(FaceRegion{QRectF(0.1, 0.2, 0.3, 0.4), 123.5, 0.31});
+        analysis.faces.append(FaceRegion{QRectF(0.1, 0.2, 0.3, 0.4), 123.5, 0.31, 0.6, 0.02});
         analysis.faces.append(FaceRegion{QRectF(0.5, 0.25, 0.125, 0.25), 0.0, 0.04});
 
         QCOMPARE(FaceAnalysis::fromBytes(analysis.toBytes()), analysis);

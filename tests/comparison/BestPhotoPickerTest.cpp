@@ -7,6 +7,8 @@ class BestPhotoPickerTest : public QObject
     Q_OBJECT
 
 private:
+    const FaceParameters m_flagging{.flagsClosedEyes = true};
+
     QList<PhotoRecord> photos(const QList<std::optional<double>>& scores) const
     {
         QList<PhotoRecord> result;
@@ -94,17 +96,17 @@ private slots:
     void closedEyesAreNeverSuggested()
     {
         QList<PhotoRecord> scored = photosWithFaces({10.0, 10.0}, {9.0, 5.0});
-        scored[0].faces->faces.first().eyeOpenness = 0.1;
+        scored[0].faces->faces.first().eyeOpenness = 0.05;
         scored[1].faces->faces.first().eyeOpenness = 0.3;
-        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(1));
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, m_flagging), qsizetype(1));
     }
 
     void sharpestWinsWhenEveryPhotoHasClosedEyes()
     {
         QList<PhotoRecord> scored = photosWithFaces({10.0, 10.0}, {9.0, 5.0});
-        scored[0].faces->faces.first().eyeOpenness = 0.1;
-        scored[1].faces->faces.first().eyeOpenness = 0.1;
-        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(0));
+        scored[0].faces->faces.first().eyeOpenness = 0.05;
+        scored[1].faces->faces.first().eyeOpenness = 0.05;
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, m_flagging), qsizetype(0));
     }
 
     void wholeFrameDecidesWhenFacesAreNotJudged()
@@ -116,20 +118,18 @@ private slots:
         QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, parameters), qsizetype(0));
     }
 
-    void closedEyesCanBeSuggestedWhenNotFlagged()
+    void closedEyesAreSuggestedByDefault()
     {
         QList<PhotoRecord> scored = photosWithFaces({10.0, 10.0}, {9.0, 5.0});
-        scored[0].faces->faces.first().eyeOpenness = 0.1;
-        FaceParameters parameters;
-        parameters.flagsClosedEyes = false;
-        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, parameters), qsizetype(0));
+        scored[0].faces->faces.first().eyeOpenness = 0.05;
+        QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}), qsizetype(0));
     }
 
     void storedFacesAreIgnoredWhenAnalysisIsOff()
     {
         QList<PhotoRecord> scored = photosWithFaces({20.0, 10.0}, {1.0, 5.0});
-        scored[0].faces->faces.first().eyeOpenness = 0.1;
-        FaceParameters parameters;
+        scored[0].faces->faces.first().eyeOpenness = 0.05;
+        FaceParameters parameters = m_flagging;
         parameters.analyzesFaces = false;
         QVERIFY(!BestPhotoPicker::comparesFaces(scored, {0, 1}, parameters));
         QCOMPARE(BestPhotoPicker::bestPhoto(scored, {0, 1}, parameters), qsizetype(0));

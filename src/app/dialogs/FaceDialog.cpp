@@ -36,7 +36,7 @@ FaceParameters FaceDialog::parameters() const
     parameters.analyzesFaces = m_analysisCheckBox->isChecked();
     parameters.judgesSharpnessOnFaces = m_facesSharpnessCheckBox->isChecked();
     parameters.flagsClosedEyes = m_closedEyesCheckBox->isChecked();
-    parameters.closedEyesOpeningPercent = m_closedEyesSlider->value() * openingPercentPerStep;
+    parameters.closedEyesOpeningPercent = m_closedEyesSlider->value();
     return parameters;
 }
 
@@ -46,7 +46,7 @@ void FaceDialog::setParameters(const FaceParameters& parameters)
     m_analysisCheckBox->setChecked(parameters.analyzesFaces);
     m_facesSharpnessCheckBox->setChecked(parameters.judgesSharpnessOnFaces);
     m_closedEyesCheckBox->setChecked(parameters.flagsClosedEyes);
-    m_closedEyesSlider->setValue(parameters.closedEyesOpeningPercent / openingPercentPerStep);
+    m_closedEyesSlider->setValue(parameters.closedEyesOpeningPercent);
     m_isSettingParameters = false;
     updateControls();
 }
@@ -80,7 +80,7 @@ QGroupBox* FaceDialog::createSuggestionGroup()
     m_facesSharpnessCheckBox = createCheckBox(tr("Judge sharpness on the faces when every photo shows one"));
     m_closedEyesCheckBox = createCheckBox(QString());
     m_closedEyesSlider = new QSlider(Qt::Horizontal);
-    m_closedEyesSlider->setRange(8, 17);
+    m_closedEyesSlider->setRange(minimumOpeningPercent, maximumOpeningPercent);
     m_closedEyesSlider->setMinimumWidth(sliderMinimumWidth);
     connect(m_closedEyesSlider, &QSlider::valueChanged, this, &FaceDialog::onControlChanged);
     layout->addWidget(m_facesSharpnessCheckBox, 0, 0, 1, 2);
@@ -107,7 +107,7 @@ void FaceDialog::restoreDefaults()
 
 void FaceDialog::updateControls()
 {
-    m_closedEyesCheckBox->setText(tr("Flag closed eyes, opened below %1 % of their widest")
+    m_closedEyesCheckBox->setText(tr("Flag closed eyes, opened below %1 % of their width")
                                       .arg(parameters().closedEyesOpeningPercent));
     m_suggestionGroup->setEnabled(m_analysisCheckBox->isChecked());
     m_closedEyesSlider->setEnabled(m_closedEyesCheckBox->isChecked());

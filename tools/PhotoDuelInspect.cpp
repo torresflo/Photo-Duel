@@ -1,3 +1,4 @@
+#include "FaceLabelStudy.h"
 #include "analysis/FolderAnalyzer.h"
 #include "comparison/BestPhotoPicker.h"
 #include "comparison/BlinkFinder.h"
@@ -570,7 +571,7 @@ public:
         for (qsizetype row = 0; row < groupRows.size(); ++row) {
             const QList<qsizetype>& indexes = m_analysis.groups[groupRows[row]].photoIndexes;
             const std::optional<qsizetype> faceBest = BestPhotoPicker::bestPhoto(m_analysis.photos, indexes);
-            const QSet<qsizetype> closedEyes = BlinkFinder::photosWithClosedEyes(m_analysis.photos, indexes);
+            const QSet<qsizetype> closedEyes = BlinkFinder::photosWithClosedEyes(m_analysis.photos, indexes, flagging);
             const std::optional<qsizetype> frameBest = wholeFrameBest(indexes);
             const QList<qsizetype> shown = indexes.mid(0, maximumColumns);
             const QList<QImage> bands = QtConcurrent::blockingMapped(
@@ -656,7 +657,8 @@ public:
         QList<qsizetype> rows;
         qsizetype closedPhotos = 0;
         for (qsizetype row = 0; row < m_analysis.groups.size(); ++row) {
-            const qsizetype closed = BlinkFinder::photosWithClosedEyes(m_analysis.photos, m_analysis.groups[row].photoIndexes).size();
+            const qsizetype closed
+                = BlinkFinder::photosWithClosedEyes(m_analysis.photos, m_analysis.groups[row].photoIndexes, flagging).size();
             closedPhotos += closed;
             if (closed > 0)
                 rows.append(row);
@@ -666,6 +668,8 @@ public:
     }
 
 private:
+    static constexpr FaceParameters flagging{.flagsClosedEyes = true};
+
     const FolderAnalysis& m_analysis;
 
     static double lowestOpenness(const FaceAnalysis& analysis)
@@ -731,8 +735,13 @@ int main(int argc, char* argv[])
                                             "openness");
     const QCommandLineOption blinksOption("blinks-sheet", "Write the eye bands of groups with closed eyes to <file>.", "file");
     const QCommandLineOption facesGroupsOption("faces-groups", "Most groups shown in the faces sheet.", "count", "12");
+    const QCommandLineOption labelFacesOption("label-faces", "Write face sheets and a labels file to fill in to <directory>.",
+                                              "directory");
+    const QCommandLineOption labelCountOption("label-count", "Most faces written by --label-faces.", "count", "200");
+    const QCommandLineOption evaluateFacesOption("evaluate-faces", "Compare the eye rules with the labels of <file>.", "file");
     parser.addOptions({sheetOption, distancesOption, sheetMeasureOption, gapOption, sharpnessOption, sharpnessGroupsOption,
-                       facesOption, facesGroupsOption, eyesOption, eyesSortOption, blinksOption});
+                       facesOption, facesGroupsOption, eyesOption, eyesSortOption, blinksOption, labelFacesOption,
+                       labelCountOption, evaluateFacesOption});
     parser.process(application);
     if (parser.positionalArguments().isEmpty())
         parser.showHelp(1);
@@ -753,6 +762,14 @@ int main(int argc, char* argv[])
            << " ms\n";
     output << "Analysis (list + metadata + duplicates + hashes + grouping): " << timer.elapsed() << " ms\n";
     FolderReport(analysis).print(output);
+    if (parser.isSet(labelFacesOption)) {
+        FaceLabelStudy(analysis).writeLabelSet(parser.value(labelFacesOption), parser.value(labelCountOption).toInt(), output);
+        return 0;
+    }
+    if (parser.isSet(evaluateFacesOption)) {
+        FaceLabelStudy(analysis).evaluate(parser.value(evaluateFacesOption), output);
+        return 0;
+    }
     if (parser.isSet(blinksOption)) {
         const FaceStudy faces(analysis);
         faces.writeSheet(parser.value(blinksOption), faces.blinkGroups(output).mid(0, parser.value(facesGroupsOption).toInt()), output);

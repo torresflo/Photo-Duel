@@ -21,8 +21,8 @@ private:
         FaceParameters parameters;
         parameters.analyzesFaces = false;
         parameters.judgesSharpnessOnFaces = false;
-        parameters.flagsClosedEyes = false;
-        parameters.closedEyesOpeningPercent = 45;
+        parameters.flagsClosedEyes = true;
+        parameters.closedEyesOpeningPercent = 14;
         return parameters;
     }
 

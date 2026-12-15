@@ -96,7 +96,7 @@ qt_add_resources(PhotoDuelCore "faceModels"
     PREFIX "/"
     FILES
         faces/models/face_detection_yunet_2023mar.onnx
-        faces/models/face_mesh_Nx3x192x192.onnx
+        faces/models/face_landmarker_Nx3x256x256.onnx
 )
 
 target_link_libraries(PhotoDuelCore PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Sql)
